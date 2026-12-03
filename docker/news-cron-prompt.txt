@@ -1,9 +1,0 @@
-Görev: Türkiye son dakika haberlerini derle ve Türkçe, temiz biçimde ver. Terminal ile şu ücretsiz RSS kaynaklarını çek: https://www.trthaber.com/sondakika.rss , https://www.hurriyet.com.tr/rss/gundem , https://www.cnnturk.com/feed/rss/all/news , https://www.sabah.com.tr/rss/sondakika.xml (curl -sL -m 25 -A 'Mozilla/5.0'). Bir kaynak açılmazsa diğerleriyle devam et. Yalnız son 2,5 saat içinde yayımlanan (pubDate) haberleri al, aynı olayı tekrar etme, en önemli 6-8 habere indir (önem: ölüm/yaralanma, deprem ve afet, ekonomi ve kur kararları, siyaset ve resmi açıklamalar, güvenlik, spor sonuçları). Sadece beslemelerde yazan bilgiyi kullan, uydurma ekleme.
-Çıktı biçimi (başka hiçbir giriş, başlık, altlık veya açıklama yazma, İngilizce yazma):
-📰 Son dakika haberleri | SS:DD
-(boş satır)
-1️⃣ Kısa başlık
-1-2 cümle özet. (Kaynak: TRT Haber)
-bağlantı
-(her haber arası boş satır, sırayla 2️⃣, 3️⃣ ...)
-Saat SS:DD İstanbul saatidir. Önemli yeni haber yoksa yalnız şunu yaz: 📰 Bu saat sakin, yeni önemli gelişme yok.

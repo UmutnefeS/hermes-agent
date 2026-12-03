@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Turkce son dakika haberleri: ucretsiz RSS, model yok, tek surec, az bellek.
+Cikti stdout'a yazilir, Hermes cron (no-agent) Telegram'a olduğu gibi gonderir."""
+import re, sys, html, urllib.request
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+
+FEEDS = [
+    ("TRT Haber", "https://www.trthaber.com/sondakika.rss"),
+    ("Hürriyet", "https://www.hurriyet.com.tr/rss/gundem"),
+    ("CNN Türk", "https://www.cnnturk.com/feed/rss/all/news"),
+    ("Sabah", "https://www.sabah.com.tr/rss/sondakika.xml"),
+]
+WINDOW_MIN = 150
+MAX_ITEMS = 8
+KEYS = ["deprem", "şehit", "hayatını kaybetti", "öldü", "saldırı", "patlama", "yangın", "sel ", "kur ", "faiz",
+        "merkez bankası", "açıkladı", "gözaltı", "tutuklandı", "kaza", "afad", "bakan", "cumhurbaşkanı",
+        "dolar", "enflasyon", "maç", "skor", "son dakika"]
+TR = timezone(timedelta(hours=3))
+EMOJI = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣"]
+
+
+def fetch(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.read(2_000_000)
+
+
+def clean(t):
+    t = re.sub(r"<[^>]+>", " ", html.unescape(t or ""))
+    t = re.sub(r"Devamı için tıklayınız\.?", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def summary(desc, title):
+    d = clean(desc)
+    if not d or d.lower().startswith(title.lower()[:30]):
+        return ""
+    if len(d) <= 220:
+        return d
+    cut = d[:220]
+    m = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    return cut[: m + 1] if m > 80 else cut.rsplit(" ", 1)[0] + "…"
+
+
+def toks(t):
+    return set(w[:6] for w in re.findall(r"\w+", t.lower()) if len(w) > 3)
+
+
+def main():
+    now = datetime.now(timezone.utc)
+    items = []
+    for src, url in FEEDS:
+        try:
+            root = ET.fromstring(fetch(url))
+        except Exception:
+            continue
+        for it in root.iter("item"):
+            title = clean(it.findtext("title"))
+            link = (it.findtext("link") or "").strip()
+            try:
+                when = parsedate_to_datetime(it.findtext("pubDate"))
+                if when.tzinfo is None:
+                    when = when.replace(tzinfo=timezone.utc)
+            except Exception:
+                continue
+            if not title or not link or now - when > timedelta(minutes=WINDOW_MIN) or when > now + timedelta(minutes=5):
+                continue
+            score = sum(1 for k in KEYS if k in (title + " " + clean(it.findtext("description"))).lower())
+            items.append({"src": src, "title": title, "link": link, "when": when, "score": score,
+                          "sum": summary(it.findtext("description"), title), "t": toks(title)})
+    items.sort(key=lambda x: (-x["score"], -x["when"].timestamp()))
+    picked = []
+    for x in items:
+        dup = any(x["link"] == p["link"] or (x["t"] and p["t"] and len(x["t"] & p["t"]) / len(x["t"] | p["t"]) > 0.3)
+                  for p in picked)
+        if not dup:
+            picked.append(x)
+        if len(picked) >= MAX_ITEMS:
+            break
+    stamp = datetime.now(TR).strftime("%H:%M")
+    if not picked:
+        print("📰 Bu saat sakin, yeni önemli gelişme yok.")
+        return
+    out = ["📰 Son dakika haberleri | " + stamp, ""]
+    for i, x in enumerate(picked):
+        out.append(EMOJI[i] + " " + x["title"])
+        if x["sum"]:
+            out.append(x["sum"])
+        out.append("(Kaynak: " + x["src"] + ")")
+        out.append(x["link"])
+        out.append("")
+    print("\n".join(out).rstrip())
+
+
+if __name__ == "__main__":
+    main()

@@ -2,14 +2,18 @@
 # shellcheck shell=sh
 # Hermes2 (Render, no persistent disk): $HERMES_HOME is wiped on every
 # container restart, so recreate the Turkish breaking-news cron job when it
-# is missing. Never fails the boot. Owner request 3 Dec 2026.
-PROMPT=/opt/hermes/docker/news-cron-prompt.txt
-[ -r "$PROMPT" ] || exit 0
+# is missing. The job is a no-agent script (RSS, no model): the agent-based
+# version used too much memory on the 512 MB plan (OOM 3 Dec 2026 20:13).
+# Never fails the boot. Owner request 3 Dec 2026.
+SRC=/opt/hermes/docker/son_dakika_haberleri.py
+[ -r "$SRC" ] || exit 0
 run_as_hermes() { if [ "$(id -u)" = 0 ]; then s6-setuidgid hermes "$@"; else "$@"; fi; }
 run_as_hermes sh -c '
+  mkdir -p "$HERMES_HOME/scripts" && cp '"$SRC"' "$HERMES_HOME/scripts/son_dakika_haberleri.py"
   if timeout 90 hermes cron list 2>/dev/null | grep -q "son-dakika-haberleri"; then exit 0; fi
-  timeout 120 hermes cron create "0 8-22/2 * * *" "$(cat '"$PROMPT"')" \
+  timeout 120 hermes cron create "0 8-22/2 * * *" \
     --name son-dakika-haberleri --deliver telegram:5080185444 \
-    --timezone Europe/Istanbul --no-wrap-response --catch-up off
+    --timezone Europe/Istanbul --no-wrap-response --catch-up off \
+    --script son_dakika_haberleri.py --no-agent
 ' >/dev/null 2>&1 || true
 exit 0
