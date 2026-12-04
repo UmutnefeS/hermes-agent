@@ -140,22 +140,14 @@ model:
 # down). OpenRouter credentials come from OPENROUTER_API_KEY in the environment.
 # Rollback: remove this block (or revert the commit) and redeploy.
 fallback_providers:
-  - provider: "custom"
+  - provider: "milionseek-a"
     model: "deepseek-v4.1-flash-free"
-    base_url: "https://100milionseek.top/v1"
-    key_env: "MILIONSEEK_API_KEY_A"
-  - provider: "custom"
+  - provider: "milionseek-b"
     model: "deepseek-v4.1-flash-free"
-    base_url: "https://100milionseek.top/v1"
-    key_env: "MILIONSEEK_API_KEY_B"
-  - provider: "custom"
+  - provider: "gemini-e"
     model: "gemini-3.5-flash-lite"
-    base_url: "https://generativelanguage.googleapis.com/v1beta/openai"
-    key_env: "GOOGLE_API_KEY"
-  - provider: "custom"
+  - provider: "gemini-u"
     model: "gemini-3.5-flash-lite"
-    base_url: "https://generativelanguage.googleapis.com/v1beta/openai"
-    key_env: "GOOGLE_API_KEY_UMUTTNEFES"
   - provider: "openrouter"
     model: "nvidia/nemotron-3.5-lightning:free"
 
@@ -174,6 +166,22 @@ providers:
     base_url: "https://100milionseek.top/v1"
     key_env: "MILIONSEEK_API_KEY"
     model: "deepseek-v4.1-flash-free"
+  milionseek-a:
+    base_url: "https://100milionseek.top/v1"
+    key_env: "MILIONSEEK_API_KEY_A"
+    model: "deepseek-v4.1-flash-free"
+  milionseek-b:
+    base_url: "https://100milionseek.top/v1"
+    key_env: "MILIONSEEK_API_KEY_B"
+    model: "deepseek-v4.1-flash-free"
+  gemini-e:
+    base_url: "https://generativelanguage.googleapis.com/v1beta/openai"
+    key_env: "GOOGLE_API_KEY"
+    model: "gemini-3.5-flash-lite"
+  gemini-u:
+    base_url: "https://generativelanguage.googleapis.com/v1beta/openai"
+    key_env: "GOOGLE_API_KEY_UMUTTNEFES"
+    model: "gemini-3.5-flash-lite"
 
   # ── Token limits — two settings, easy to confuse ──────────────────────────
   #
