@@ -1521,7 +1521,8 @@ gateway:
 #
 platform_toolsets:
   cli: [hermes-cli]
-  telegram: [hermes-telegram]
+  telegram: [hermes-telegram, kanban, stt, x_search, context_engine]
+  api_server: [hermes-api-server, kanban, stt, x_search, context_engine]
   discord: [hermes-discord]
   whatsapp: [hermes-whatsapp]
   slack: [hermes-slack]
