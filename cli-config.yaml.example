@@ -140,12 +140,24 @@ model:
 # down). OpenRouter credentials come from OPENROUTER_API_KEY in the environment.
 # Rollback: remove this block (or revert the commit) and redeploy.
 fallback_providers:
-  - provider: "openrouter"
-    model: "nvidia/nemotron-3.5-lightning:free"
   - provider: "custom"
     model: "deepseek-v4.1-flash-free"
     base_url: "https://100milionseek.top/v1"
-    key_env: "MILIONSEEK_API_KEY"
+    key_env: "MILIONSEEK_API_KEY_A"
+  - provider: "custom"
+    model: "deepseek-v4.1-flash-free"
+    base_url: "https://100milionseek.top/v1"
+    key_env: "MILIONSEEK_API_KEY_B"
+  - provider: "custom"
+    model: "gemini-3.5-flash-lite"
+    base_url: "https://generativelanguage.googleapis.com/v1beta/openai"
+    key_env: "GOOGLE_API_KEY"
+  - provider: "custom"
+    model: "gemini-3.5-flash-lite"
+    base_url: "https://generativelanguage.googleapis.com/v1beta/openai"
+    key_env: "GOOGLE_API_KEY_UMUTTNEFES"
+  - provider: "openrouter"
+    model: "nvidia/nemotron-3.5-lightning:free"
 
 # Named endpoint so /model can list and select it (same key as the fallback entry).
 providers:
