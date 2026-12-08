@@ -81,6 +81,45 @@ def llm_sums(picked):
     except Exception:
         return
 
+CHAT_ID = os.environ.get("NEWS_TG_CHAT", "5080185444")
+
+
+def tg_send(token, text, link=None):
+    body = {"chat_id": CHAT_ID, "text": text}
+    if link:
+        body["link_preview_options"] = {"is_disabled": False, "url": link}
+    else:
+        body["link_preview_options"] = {"is_disabled": True}
+    req = urllib.request.Request("https://api.telegram.org/bot%s/sendMessage" % token,
+                                 data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        d = json.load(r)
+    return d["result"]["message_id"] if d.get("ok") else None
+
+
+def send_each(picked, stamp):
+    """Her haber ayri Telegram mesaji: ustte numarali baslik (+ tek satir not), altta link, onizleme acik.
+    Token yoksa veya ilk gonderim basarisizsa False doner, eski tek mesajli cikti kullanilir."""
+    token = os.environ.get("NEWS_TG_TOKEN", "").strip()
+    if not token:
+        return False
+    try:
+        ids = [tg_send(token, "📰 Son dakika haberleri | " + stamp)]
+    except Exception:
+        return False
+    import time
+    for i, x in enumerate(picked):
+        note = x["sum"] if len(x["sum"]) <= 140 else ""
+        head = EMOJI[i] + " " + x["title"] + ("\n" + note if note else "") + "\n(" + x["src"] + ")"
+        try:
+            ids.append(tg_send(token, head + "\n" + x["link"], x["link"]))
+        except Exception:
+            print("Haber %d gönderilemedi: %s" % (i + 1, x["link"]))
+        time.sleep(1.2)
+    sys.stderr.write("news_send message_ids=%s\n" % [m for m in ids if m])
+    return True
+
 
 def main():
     now = datetime.now(timezone.utc)
@@ -123,6 +162,8 @@ def main():
     if not picked:
         print("📰 Bu saat sakin, yeni önemli gelişme yok.")
         return
+    if send_each(picked, stamp):
+        return
     out = ["📰 Son dakika haberleri | " + stamp, ""]
     for i, x in enumerate(picked):
         out.append(EMOJI[i] + " " + x["title"])
@@ -132,7 +173,6 @@ def main():
         out.append(x["link"])
         out.append("")
     print("\n".join(out).rstrip())
-
 
 if __name__ == "__main__":
     main()
