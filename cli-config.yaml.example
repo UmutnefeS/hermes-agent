@@ -71,8 +71,6 @@ plugins:
   # seconds. Subdirectory installs download only that folder.
   # Raise this for large repositories or slow connections. Maximum: 3600.
   clone_timeout_seconds: 300
-  # Hermes2 512MB: skip the dashboard plugin API imports (OOM at ~4 min after start). Rollback commit: 8ac1bfb9
-  disabled: [hermes-achievements, kanban]
 
 # =============================================================================
 # Model Configuration
