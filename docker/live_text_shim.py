@@ -176,7 +176,10 @@ def build_turns(messages):
                            "response": {"result": content[:60000]}}
             if msg.get("tool_call_id"):
                 fn_response["id"] = str(msg["tool_call_id"])
-            turns.append({"role": "user", "parts": [{"functionResponse": fn_response}]})
+            turns.append({"role": "user", "parts": [
+                {"functionResponse": fn_response},
+                {"text": "[arac sonucu: %s] %s" % (name or "tool", content[:8000])},
+            ]})
             continue
         txt = _text_of(msg.get("content")).strip()
         if txt:
@@ -253,6 +256,19 @@ def _usage(messages, text):
             "total_tokens": tin + len(text) // 4}
 
 
+def _describe_calls(calls):
+    if not calls:
+        return ""
+    parts = []
+    for call in calls[:4]:
+        try:
+            args = json.dumps(call.get("args") or {}, ensure_ascii=False)
+        except Exception:
+            args = "?"
+        parts.append("%s(%s)" % (call.get("name") or "?", args[:160]))
+    return " toolcalls=" + "; ".join(parts)
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -307,9 +323,9 @@ class Handler(BaseHTTPRequestHandler):
                     text, calls = "", []
         elapsed = time.time() - started
         sys.stderr.write(
-            "live_shim model=%s msgs=%d tools=%d stream=%s chars=%d calls=%d dur=%.1fs err=%s\n"
+            "live_shim model=%s msgs=%d tools=%d stream=%s chars=%d calls=%d dur=%.1fs err=%s%s\n"
             % (MODEL, len(messages), len(tools or []), stream, len(text), len(calls),
-               elapsed, (err or "-")[:200]))
+               elapsed, (err or "-")[:200], _describe_calls(calls)))
         sys.stderr.flush()
         if err:
             self._send_json(502, {"error": {"message": err, "type": "upstream_error"}})
