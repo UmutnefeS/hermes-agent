@@ -144,9 +144,13 @@ def main():
         per[x["src"]] = per.get(x["src"], 0) + 1
         if len(picked) >= MAX_ITEMS:
             break
+    verbose = os.environ.get("HERMES_NEWS_LOG", "").strip() == "1"
     if not picked:
         ok, info = send_telegram("📰 Bu saat sakin, yeni önemli gelişme yok.")
-        print(("sent 1 message_id=%s" % info) if ok else ("send failed: " + info), file=sys.stderr if not ok else sys.stdout)
+        if verbose:
+            print(("sent 1 message_id=%s" % info) if ok else ("send failed: " + info), file=sys.stderr)
+        if not ok:
+            sys.exit(1)
         return
     sent, failed = [], []
     for i, x in enumerate(picked):
@@ -160,9 +164,12 @@ def main():
             failed.append("%d:%s" % (i + 1, info))
         if i + 1 < len(picked):
             time.sleep(SEND_GAP)
-    print("news sent=%d ids=%s failed=%d %s" % (
-        len(sent), ",".join(sent) or "-", len(failed), ("errors=" + " | ".join(failed)) if failed else ""),
-        file=sys.stderr if failed else sys.stdout)
+    # stdout BOS kalir: cron bos cikti = sessiz basari, mesaj gitmez. Ayrinti yalnizca
+    # HERMES_NEWS_LOG=1 iken (elle/acilis testi) veya hata varsa yazilir.
+    if verbose or failed:
+        print("news sent=%d ids=%s failed=%d %s" % (
+            len(sent), ",".join(sent) or "-", len(failed), ("errors=" + " | ".join(failed)) if failed else ""),
+            file=sys.stderr)
     if failed:
         sys.exit(1)
 

@@ -12,12 +12,9 @@ run_as_hermes sh -c '
   mkdir -p "$HERMES_HOME/scripts" && cp '"$SRC"' "$HERMES_HOME/scripts/son_dakika_haberleri.py"
   if timeout 90 hermes cron list 2>/dev/null | grep -q "son-dakika-haberleri"; then exit 0; fi
   timeout 120 hermes cron create "0 8-22/2 * * *" \
-    --name son-dakika-haberleri \
+    --name son-dakika-haberleri --deliver telegram:5080185444 \
     --timezone Europe/Istanbul --no-wrap-response --catch-up off \
     --script son_dakika_haberleri.py --no-agent
 ' >/dev/null 2>&1 || true
 
-# TEMP TEST 9 Dec 2026 (dogrulama sonrasi kaldirilacak): betik artik her basligi
-# kendi gonderiyor, cron teslimi kullanilmiyor. Bir kez acilista calistir.
-run_as_hermes /opt/hermes/.venv/bin/python "${HERMES_HOME:-/opt/data}/scripts/son_dakika_haberleri.py" || true
 exit 0
