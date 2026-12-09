@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Turkce son dakika haberleri: ucretsiz RSS, model yok, tek surec, az bellek.
-Cikti stdout'a yazilir, Hermes cron (no-agent) Telegram'a olduğu gibi gonderir."""
-import os, re, sys, json, html, urllib.request
+Her baslik AYRI bir Telegram mesaji olarak gonderilir (baslik + link). stdout'a
+haber metni basilmaz; cron teslimi kullanilmaz. Owner istegi 9 Dec 2026."""
+import os, re, sys, json, html, time, urllib.request, urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -24,6 +25,31 @@ KEYS = ["deprem", "şehit", "hayatını kaybetti", "öldü", "saldırı", "patla
         "dolar", "enflasyon", "maç", "skor", "son dakika"]
 TR = timezone(timedelta(hours=3))
 EMOJI = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣"]
+NEWS_CHAT = os.environ.get("HERMES_NEWS_CHAT", "5080185444").strip()
+SEND_GAP = 1.2  # saniye; sira korunur, Telegram hiz sinirina takilmaz
+
+
+def send_telegram(text):
+    """Tek mesaj gonder. Donus: (ok, message_id|hata). Ag hatasinda tekrar YOK (cift mesaj riski)."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    if not token:
+        return False, "TELEGRAM_BOT_TOKEN yok"
+    url = "https://api.telegram.org/bot" + token + "/sendMessage"
+    data = urllib.parse.urlencode({"chat_id": NEWS_CHAT, "text": text}).encode()
+    for attempt in (1, 2):
+        try:
+            req = urllib.request.Request(url, data=data, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                payload = json.load(r)
+            if payload.get("ok"):
+                return True, str((payload.get("result") or {}).get("message_id"))
+            # ok=false: kesin teslim edilmedi, bir kez tekrar denenebilir
+            if attempt == 2:
+                return False, str(payload.get("description") or payload)
+            time.sleep(2.0)
+        except Exception as exc:  # ag/timeout: teslim belirsiz, tekrar yok
+            return False, "%s: %s" % (type(exc).__name__, exc)
+    return False, "bilinmeyen hata"
 
 
 def fetch(url):
@@ -118,20 +144,27 @@ def main():
         per[x["src"]] = per.get(x["src"], 0) + 1
         if len(picked) >= MAX_ITEMS:
             break
-    llm_sums(picked)
-    stamp = datetime.now(TR).strftime("%H:%M")
     if not picked:
-        print("📰 Bu saat sakin, yeni önemli gelişme yok.")
+        ok, info = send_telegram("📰 Bu saat sakin, yeni önemli gelişme yok.")
+        print(("sent 1 message_id=%s" % info) if ok else ("send failed: " + info), file=sys.stderr if not ok else sys.stdout)
         return
-    out = ["📰 Son dakika haberleri | " + stamp, ""]
+    sent, failed = [], []
     for i, x in enumerate(picked):
-        out.append(EMOJI[i] + " " + x["title"])
-        if x["sum"]:
-            out.append(x["sum"])
-        out.append("(Kaynak: " + x["src"] + ")")
-        out.append(x["link"])
-        out.append("")
-    print("\n".join(out).rstrip())
+        msg = EMOJI[i] + " " + x["title"]
+        if x["link"]:
+            msg += "\n" + x["link"]
+        ok, info = send_telegram(msg)
+        if ok:
+            sent.append(info)
+        else:
+            failed.append("%d:%s" % (i + 1, info))
+        if i + 1 < len(picked):
+            time.sleep(SEND_GAP)
+    print("news sent=%d ids=%s failed=%d %s" % (
+        len(sent), ",".join(sent) or "-", len(failed), ("errors=" + " | ".join(failed)) if failed else ""),
+        file=sys.stderr if failed else sys.stdout)
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
