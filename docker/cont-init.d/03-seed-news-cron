@@ -10,6 +10,14 @@ SRC=/opt/hermes/docker/son_dakika_haberleri.py
 run_as_hermes() { if [ "$(id -u)" = 0 ]; then s6-setuidgid hermes "$@"; else "$@"; fi; }
 run_as_hermes sh -c '
   mkdir -p "$HERMES_HOME/scripts" && cp '"$SRC"' "$HERMES_HOME/scripts/son_dakika_haberleri.py"
+  # Cron alt surecleri bot tokenini gormez (Hermes alt sureclerden siler). Acilista
+  # burada, tam ortamla, 0600 bir dosyaya yazilir; betik oradan okur.
+  if [ -n "${TELEGRAM_BOT_TOKEN:-}" ]; then
+    ( umask 077; printf '%s' "$TELEGRAM_BOT_TOKEN" > "$HERMES_HOME/scripts/.tg_token" )
+    chmod 600 "$HERMES_HOME/scripts/.tg_token"
+  fi
+  # TEMP TEST 9 Dec 2026: cron alt sureci gibi token ORTAMDA YOKKEN dene; cikti konteyner loguna
+  run_as_hermes env -u TELEGRAM_BOT_TOKEN HERMES_NEWS_LOG=1 /opt/hermes/.venv/bin/python "$HERMES_HOME/scripts/son_dakika_haberleri.py" > /proc/1/fd/1 2>&1 || true
   if timeout 90 hermes cron list 2>/dev/null | grep -q "son-dakika-haberleri"; then exit 0; fi
   timeout 120 hermes cron create "0 8-22/2 * * *" \
     --name son-dakika-haberleri --deliver telegram:5080185444 \

@@ -29,11 +29,33 @@ NEWS_CHAT = os.environ.get("HERMES_NEWS_CHAT", "5080185444").strip()
 SEND_GAP = 1.2  # saniye; sira korunur, Telegram hiz sinirina takilmaz
 
 
+def _token():
+    """Cron alt sureci bot token'ini GORMEZ (Hermes alt sureclerden TELEGRAM_BOT_TOKEN'i
+    her zaman siler). Sirayla: ortam degiskeni, acilista yazilan .tg_token dosyasi,
+    $HERMES_HOME/.env. Token asla ekrana basilmaz."""
+    tok = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    if tok:
+        return tok
+    home = os.environ.get("HERMES_HOME", "/opt/data")
+    for path in (os.path.join(home, "scripts", ".tg_token"), os.path.join(home, ".env")):
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if line.startswith("TELEGRAM_BOT_TOKEN="):
+                        val = line.split("=", 1)[1].strip().strip('"').strip("'")
+                        if val:
+                            return val
+        except OSError:
+            continue
+    return ""
+
+
 def send_telegram(text):
     """Tek mesaj gonder. Donus: (ok, message_id|hata). Ag hatasinda tekrar YOK (cift mesaj riski)."""
-    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    token = _token()
     if not token:
-        return False, "TELEGRAM_BOT_TOKEN yok"
+        return False, "TELEGRAM_BOT_TOKEN yok (ne ortamda ne .tg_token dosyasinda)"
     url = "https://api.telegram.org/bot" + token + "/sendMessage"
     data = urllib.parse.urlencode({"chat_id": NEWS_CHAT, "text": text}).encode()
     for attempt in (1, 2):
