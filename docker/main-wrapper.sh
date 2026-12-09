@@ -25,12 +25,30 @@ if [ "${HERMES_MEMWATCH:-}" = "1" ]; then
   ( while true; do
       cur=$(cat /sys/fs/cgroup/memory.current 2>/dev/null || cat /sys/fs/cgroup/memory/memory.usage_in_bytes 2>/dev/null)
       st=$(awk '/^(anon|file|shmem|kernel) /{printf "%s=%d ",$1,$2/1048576}' /sys/fs/cgroup/memory.stat 2>/dev/null)
-      top=$(for d in /proc/[0-9]*; do n=$(awk '/^VmRSS:/{r=$2}END{printf "%d",r/1024}' $d/status 2>/dev/null); c=$(tr '\\0' ' ' < $d/cmdline 2>/dev/null | cut -c1-90); echo "${d#/proc/}:$n:$c"; done | sort -t: -k2 -nr | head -5 | tr '\n' ' ')
+      top=$(for d in /proc/[0-9]*; do n=$(awk '/^VmRSS:/{r=$2}END{printf "%d",r/1024}' $d/status 2>/dev/null); pp=$(awk '/^PPid:/{print $2}' $d/status 2>/dev/null); c=$(tr '\\0' ' ' < $d/cmdline 2>/dev/null | cut -c1-300); echo "${d#/proc/}:${pp:-0}:$n:$c"; done | sort -t: -k3 -nr | head -8 | tr '\n' ' ')
       dc=skip
       if [ "${HERMES_DROP_CACHES:-}" = "1" ]; then sync; if echo 1 > /proc/sys/vm/drop_caches 2>/dev/null; then dc=ok; else dc=fail; fi; fi
       echo "memwatch dropcache=$dc cur_mb=$((${cur:-0}/1048576)) $st top: $top"
       sleep 10
     done ) &
+  # One-shot stray-process probe (Hermes2 OOM hunt): the image boots an extra
+  # hermes launcher python (python -I -c "import os, sys, runpy") that is not
+  # part of the served command and holds ~100MB. Kill it once after boot so the
+  # gateway gets the whole 512Mi. HERMES_KILL_STRAY=0 restores the old behavior.
+  if [ "${HERMES_KILL_STRAY:-}" = "1" ]; then
+    ( sleep 60
+      for d in /proc/[0-9]*; do
+        c=$(tr '\\0' ' ' < $d/cmdline 2>/dev/null)
+        case "$c" in
+          *"import os, sys, runpy"*)
+            p=${d#/proc/}
+            echo "memstray pid=$p ppid=$(awk '/^PPid:/{print $2}' $d/status 2>/dev/null) cmd=$c"
+            kill -TERM "$p" 2>/dev/null || true ;;
+        esac
+      done
+      sleep 5
+      echo "memstray done" ) &
+  fi
 fi
 
 if [ -z "${HERMES_MAIN_WRAPPER_ENV_READY:-}" ] && \
