@@ -26,7 +26,9 @@ if [ "${HERMES_MEMWATCH:-}" = "1" ]; then
       cur=$(cat /sys/fs/cgroup/memory.current 2>/dev/null || cat /sys/fs/cgroup/memory/memory.usage_in_bytes 2>/dev/null)
       st=$(awk '/^(anon|file|shmem|kernel) /{printf "%s=%d ",$1,$2/1048576}' /sys/fs/cgroup/memory.stat 2>/dev/null)
       top=$(for d in /proc/[0-9]*; do n=$(awk '/^Name:/{n=$2}/^VmRSS:/{r=$2}END{printf "%s:%d",n,r/1024}' $d/status 2>/dev/null); echo "$n"; done | sort -t: -k2 -nr | head -5 | tr '\n' ' ')
-      echo "memwatch cur_mb=$((${cur:-0}/1048576)) $st top: $top"
+      dc=skip
+      if [ "${HERMES_DROP_CACHES:-}" = "1" ]; then sync; if echo 1 > /proc/sys/vm/drop_caches 2>/dev/null; then dc=ok; else dc=fail; fi; fi
+      echo "memwatch dropcache=$dc cur_mb=$((${cur:-0}/1048576)) $st top: $top"
       sleep 10
     done ) &
 fi
