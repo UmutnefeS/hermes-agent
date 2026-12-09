@@ -178,7 +178,9 @@ def build_turns(messages):
                 fn_response["id"] = str(msg["tool_call_id"])
             turns.append({"role": "user", "parts": [
                 {"functionResponse": fn_response},
-                {"text": "[arac sonucu: %s] %s" % (name or "tool", content[:8000])},
+                {"text": "[TOOL RESULT] %s -> %s" % (name or "tool", content[:8000])},
+                {"text": "Yukaridaki arac sonucunu kullanarak kullanicinin istegine yanit ver. "
+                         "Istek henuz tamamlanmadiysa siradaki araci cagir."},
             ]})
             continue
         txt = _text_of(msg.get("content")).strip()
