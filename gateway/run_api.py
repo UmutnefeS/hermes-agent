@@ -352,6 +352,8 @@ async def start_gateway_api(runner, *, host: str = "127.0.0.1", port: int = 0, w
 def warm_gateway_dashboard(runner) -> None:
     """Mount the dashboard in the background once the gateway is READY (supervised gateways, whose
     clients — Desktop, the dashboard SPA — call its routes right away). Never raises."""
+    if os.environ.get("HERMES_SKIP_DASHBOARD_WARMUP", "").strip().lower() in {"1", "true", "yes", "on"}:
+        return  # Hermes2 512MB: do not mount the dashboard after READY (OOM test)
     handle = getattr(runner, "session_api", None)
     mount = getattr(handle, "app", None)
     if not isinstance(mount, GatewayDashboardMount) or mount.loaded:
