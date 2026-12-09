@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Hermes2: etkin config'te tek model gemini-4-live birak (idempotent).
+"""Hermes2: etkin config'te tek model gemini-4-live birak (idempotent, yaml'siz).
 
-$HERMES_HOME/config.yaml imajdan yalnizca ilk acilista kopyalanir
-(stage2-hook seed_one), bu yuzden imajdaki ornegin guncellenmesi mevcut
-kurulumu degistirmez. Bu betik her acilista calisir:
+$HERMES_HOME/config.yaml imajdan ilk acilista kopyalanir; Render'da kalici disk
+yoksa her acilista yeniden seed edilir. Yine de disk eklenirse veya seed
+atlanirsa etkin config eski kalabilir; bu betik her acilista istenen hali
+garantiler:
 
   * model.default  -> gemini-4-live
   * model.provider -> live-shim
   * fallback_providers -> []        (baska model yok)
   * providers.live-shim tanimini ekler (127.0.0.1:8765)
 
-Metin uzerinde hedefli duzenleme yapar (yorumlar korunur); sonuc YAML olarak
-dogrulanamazsa tam YAML yazimina duser. Degisiklik varsa yedek birakir
-(config.yaml.bak-live-only) ve "CHANGED" yazar.
+Metin uzerinde hedefli duzenleme yapar (yorumlar korunur) ve sonucu yine metin
+uzerinden dogrular; PyYAML'a ihtiyac duymaz (venv'de yok).
+Degisiklik varsa yedek birakir (config.yaml.bak-live-only) ve "CHANGED" yazar.
 """
 import os
 import re
@@ -33,27 +34,30 @@ def home() -> Path:
     return Path(os.environ.get("HERMES_HOME") or "/opt/data")
 
 
-def set_model_key(text: str, key: str, value: str) -> str:
-    """model: blogunun icindeki ilk `key:` satirini degistir."""
+def _model_block(text: str):
+    """(baslangic, bitis) satir indeksleri: model: blogunun govdesi."""
     lines = text.splitlines(keepends=True)
-    in_model = False
+    start = None
     for i, line in enumerate(lines):
         if re.match(r"^model:\s*$", line):
-            in_model = True
+            start = i + 1
             continue
-        if in_model:
-            if re.match(r"^\S", line):  # yeni top-level blok
-                break
-            if re.match(r"^\s+%s\s*:" % re.escape(key), line):
-                indent = re.match(r"^(\s+)", line).group(1)
-                lines[i] = '%s%s: "%s"\n' % (indent, key, value)
-                return "".join(lines)
-    # anahtar yoksa model: blogunun basina ekle
-    for i, line in enumerate(lines):
-        if re.match(r"^model:\s*$", line):
-            lines.insert(i + 1, '  %s: "%s"\n' % (key, value))
+        if start is not None and re.match(r"^\S", line):
+            return lines, start, i
+    return lines, start, len(lines) if start is not None else None
+
+
+def set_model_key(text: str, key: str, value: str) -> str:
+    lines, start, end = _model_block(text)
+    if start is None:
+        return text
+    for i in range(start, end):
+        if re.match(r"^\s+%s\s*:" % re.escape(key), lines[i]):
+            indent = re.match(r"^(\s+)", lines[i]).group(1)
+            lines[i] = '%s%s: "%s"\n' % (indent, key, value)
             return "".join(lines)
-    return text
+    lines.insert(start, '  %s: "%s"\n' % (key, value))
+    return "".join(lines)
 
 
 def set_fallbacks_empty(text: str) -> str:
@@ -70,7 +74,7 @@ def set_fallbacks_empty(text: str) -> str:
         out.append(line)
         i += 1
     text = "".join(out)
-    if "fallback_providers" not in text:
+    if not re.search(r"^fallback_providers\s*:", text, re.M):
         text = text.rstrip("\n") + "\n\nfallback_providers: []\n"
     return text
 
@@ -87,35 +91,20 @@ def ensure_provider(text: str) -> str:
 
 
 def verify(text: str) -> bool:
-    try:
-        import yaml
-        data = yaml.safe_load(text) or {}
-    except Exception as exc:  # noqa: BLE001
-        print("dogrulama: YAML hatasi: %s" % exc)
+    lines, start, end = _model_block(text)
+    if start is None:
+        print("dogrulama basarisiz: model: blogu yok")
         return False
-    model = data.get("model") or {}
-    ok = (model.get("default") == MODEL and model.get("provider") == PROVIDER
-          and not data.get("fallback_providers")
-          and isinstance((data.get("providers") or {}).get(PROVIDER), dict))
+    body = "".join(lines[start:end])
+    has_default = re.search(r'^\s+default:\s*"%s"\s*$' % re.escape(MODEL), body, re.M)
+    has_provider = re.search(r'^\s+provider:\s*"%s"\s*$' % re.escape(PROVIDER), body, re.M)
+    no_fallbacks = re.search(r"^fallback_providers:\s*\[\]\s*$", text, re.M)
+    has_named = re.search(r"^  live-shim\s*:", text, re.M)
+    ok = bool(has_default and has_provider and no_fallbacks and has_named)
     if not ok:
-        print("dogrulama basarisiz: default=%r provider=%r fallbacks=%r"
-              % (model.get("default"), model.get("provider"), data.get("fallback_providers")))
+        print("dogrulama basarisiz: default=%s provider=%s fallbacks_bos=%s saglayici=%s"
+              % (bool(has_default), bool(has_provider), bool(no_fallbacks), bool(has_named)))
     return ok
-
-
-def dump_yaml(text: str) -> str:
-    """Son care: tam YAML yazimi (yorumlar kaybolur, degerler korunur)."""
-    import yaml
-    data = yaml.safe_load(text) or {}
-    model = data.setdefault("model", {})
-    model["default"] = MODEL
-    model["provider"] = PROVIDER
-    data["fallback_providers"] = []
-    providers = data.setdefault("providers", {})
-    providers[PROVIDER] = {"base_url": "http://127.0.0.1:8765/v1",
-                           "key_env": "OPENAI_API_KEY",
-                           "model": MODEL}
-    return yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
 
 
 def main() -> int:
@@ -129,11 +118,8 @@ def main() -> int:
     text = set_model_key(text, "provider", PROVIDER)
     text = ensure_provider(text)
     if not verify(text):
-        print("hedefli duzenleme dogrulanamadi, tam YAML yazimina geciliyor")
-        text = dump_yaml(original)
-        if not verify(text):
-            print("SONUC: config guncellenemedi")
-            return 1
+        print("SONUC: config istenen hale getirilemedi, dosya degistirilmedi")
+        return 1
     if text == original:
         print("config zaten istenen halde: model=%s provider=%s fallback=0" % (MODEL, PROVIDER))
         return 0
