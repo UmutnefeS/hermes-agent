@@ -16,8 +16,8 @@ run_as_hermes sh -c '
     ( umask 077; printf '%s' "$TELEGRAM_BOT_TOKEN" > "$HERMES_HOME/scripts/.tg_token" )
     chmod 600 "$HERMES_HOME/scripts/.tg_token"
   fi
-  # TEMP TEST 9 Dec 2026: cron alt sureci gibi token ORTAMDA YOKKEN dene; cikti konteyner loguna
-  run_as_hermes env -u TELEGRAM_BOT_TOKEN HERMES_NEWS_LOG=1 /opt/hermes/.venv/bin/python "$HERMES_HOME/scripts/son_dakika_haberleri.py" > /proc/1/fd/1 2>&1 || true
+  # TEMP TEST 9 Dec 2026: cron alt sureci gibi token ORTAMDA YOKKEN tek mesajlik test
+  run_as_hermes env -u TELEGRAM_BOT_TOKEN /opt/hermes/.venv/bin/python "$HERMES_HOME/scripts/son_dakika_haberleri.py" --token-test || true
   if timeout 90 hermes cron list 2>/dev/null | grep -q "son-dakika-haberleri"; then exit 0; fi
   timeout 120 hermes cron create "0 8-22/2 * * *" \
     --name son-dakika-haberleri --deliver telegram:5080185444 \

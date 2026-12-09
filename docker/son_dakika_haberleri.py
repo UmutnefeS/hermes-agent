@@ -30,24 +30,30 @@ SEND_GAP = 1.2  # saniye; sira korunur, Telegram hiz sinirina takilmaz
 
 
 def _token():
-    """Cron alt sureci bot token'ini GORMEZ (Hermes alt sureclerden TELEGRAM_BOT_TOKEN'i
+    """Cron alt sureci bot tokenini GORMEZ (Hermes alt sureclerden TELEGRAM_BOT_TOKEN'i
     her zaman siler). Sirayla: ortam degiskeni, acilista yazilan .tg_token dosyasi,
     $HERMES_HOME/.env. Token asla ekrana basilmaz."""
     tok = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     if tok:
         return tok
     home = os.environ.get("HERMES_HOME", "/opt/data")
-    for path in (os.path.join(home, "scripts", ".tg_token"), os.path.join(home, ".env")):
-        try:
-            with open(path, "r", encoding="utf-8", errors="replace") as fh:
-                for line in fh:
-                    line = line.strip()
-                    if line.startswith("TELEGRAM_BOT_TOKEN="):
-                        val = line.split("=", 1)[1].strip().strip('"').strip("'")
-                        if val:
-                            return val
-        except OSError:
-            continue
+    try:
+        with open(os.path.join(home, "scripts", ".tg_token"), "r", encoding="utf-8", errors="replace") as fh:
+            raw = fh.read().strip().strip('"').strip("'")
+        if raw and ":" in raw and len(raw) > 20 and not any(ch.isspace() for ch in raw):
+            return raw
+    except OSError:
+        pass
+    try:
+        with open(os.path.join(home, ".env"), "r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                line = line.strip()
+                if line.startswith("TELEGRAM_BOT_TOKEN="):
+                    val = line.split("=", 1)[1].strip().strip('"').strip("'")
+                    if val:
+                        return val
+    except OSError:
+        pass
     return ""
 
 
@@ -197,4 +203,8 @@ def main():
 
 
 if __name__ == "__main__":
+    if "--token-test" in sys.argv:
+        ok, info = send_telegram("🧪 Hermes2 token testi (silinecek)")
+        print(("token test ok id=%s" % info) if ok else ("token test FAIL: " + info), file=sys.stderr)
+        sys.exit(0 if ok else 1)
     main()
