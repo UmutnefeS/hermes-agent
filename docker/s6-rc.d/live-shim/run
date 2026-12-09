@@ -1,0 +1,5 @@
+#!/command/with-contenv sh
+# shellcheck shell=sh
+# gemini-4-live metin koprusu: Live API (bidiGenerateContent) -> OpenAI chat/completions.
+# Hermes2'nin tek modeli gemini-4-live; bu servis 127.0.0.1:8765 uzerinde dinler.
+exec s6-setuidgid hermes /opt/hermes/.venv/bin/python /opt/hermes/docker/live_text_shim.py

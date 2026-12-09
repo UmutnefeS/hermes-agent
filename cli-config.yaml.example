@@ -78,7 +78,7 @@ plugins:
 model:
   # Default model to use (can be overridden with --model flag)
   # Both "default" and "model" work as the key name here.
-  default: "deepseek-v4.1-flash-free"
+  default: "gemini-4-live"
   
   # Inference provider selection:
   #   "auto"         - Auto-detect from credentials (default)
@@ -110,7 +110,7 @@ model:
   #   It works with both no-auth and auth-enabled server modes.
   #
   # Can also be overridden for a single invocation with the --provider flag.
-  provider: "milionseek"
+  provider: "live-shim"
   
   # API configuration (falls back to OPENROUTER_API_KEY env var)
   # api_key: "your-key-here"  # Uncomment to set here instead of .env
@@ -139,20 +139,14 @@ model:
 # overload, or connection errors (e.g. the phone relay behind GEMINI_BASE_URL is
 # down). OpenRouter credentials come from OPENROUTER_API_KEY in the environment.
 # Rollback: remove this block (or revert the commit) and redeploy.
-fallback_providers:
-  - provider: "milionseek-a"
-    model: "deepseek-v4.1-flash-free"
-  - provider: "milionseek-b"
-    model: "deepseek-v4.1-flash-free"
-  - provider: "gemini-e"
-    model: "gemini-3.5-flash-lite"
-  - provider: "gemini-u"
-    model: "gemini-3.5-flash-lite"
-  - provider: "openrouter"
-    model: "nvidia/nemotron-3.5-lightning:free"
+fallback_providers: []
 
 # Named endpoint so /model can list and select it (same key as the fallback entry).
 providers:
+  live-shim:
+    base_url: "http://127.0.0.1:8765/v1"
+    key_env: "OPENAI_API_KEY"
+    model: "gemini-4-live"
   altare-nous:
     base_url: "http://2.29.240.48:25222/v1"
     key_env: "NOUS_PROXY_KEY"
