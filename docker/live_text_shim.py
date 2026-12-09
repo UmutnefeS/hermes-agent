@@ -1,18 +1,24 @@
 #!/usr/bin/env python3
-"""gemini-4-live -> OpenAI chat/completions koprusu (Hermes2).
+"""gemini-4-live -> OpenAI chat/completions koprusu (Hermes2), arac destekli.
 
 gemini-4-live yalnizca Live API (WebSocket, bidiGenerateContent) ile calisir ve
 sadece AUDIO cikis kabul eder; metin cevabi outputAudioTranscription'dan alinir.
-Bu kucuk sunucu, Hermes'in OpenAI uyumlu istemcisine 127.0.0.1 uzerinden cevap
-verir: her istekte kisa omurlu bir Live oturumu acar, tum konusmayi tek tur
-olarak gonderir, metin transkriptini toplar ve oturumu kapatir.
+Bu sunucu Hermes'in OpenAI uyumlu istemcisine 127.0.0.1 uzerinden cevap verir:
 
-Sinirlar: arac (function calling) destegi yok; cevap suresi ses uretimiyle
-orantili oldugu icin uzun cevaplar yavastir.
+  * Her istekte kisa omurlu bir Live oturumu acar.
+  * Istekteki `tools` tanimlarini Live API functionDeclarations'a cevirir.
+  * Model arac cagirirsa (toolCall) bunu OpenAI `tool_calls` olarak dondurur;
+    araci Hermes calistirir ve sonucu bir sonraki istekte `role: tool` olarak
+    geri gonderir. O istekte gecmis, functionCall + toolResponse olarak
+    yeniden kurulur ve model cevabina devam eder.
+  * Metin cevaplar ses uretilip transkript edilerek alinir.
+
+Sinirlar: arac CALISTIRMAZ (Hermes calistirir); oturum basina tek tur.
 """
 import asyncio
 import json
 import os
+import re
 import sys
 import time
 import uuid
@@ -26,6 +32,17 @@ TIMEOUT = float(os.environ.get("LIVE_SHIM_TIMEOUT", "240"))
 WS_BASE = ("wss://generativelanguage.googleapis.com/ws/"
            "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent")
 
+# Gemini Schema'nin kabul ettigi alanlar. OpenAI/JSON Schema'nin geri kalani
+# ($schema, additionalProperties, $ref, const, oneOf ...) 400 verdigi icin atilir.
+SCHEMA_KEYS = {
+    "type", "format", "title", "description", "nullable", "enum", "maxItems",
+    "minItems", "properties", "required", "items", "minProperties",
+    "maxProperties", "minimum", "maximum", "minLength", "maxLength", "pattern",
+    "example", "anyOf", "propertyOrdering", "default",
+}
+TYPE_MAP = {"integer": "integer", "number": "number", "string": "string",
+            "boolean": "boolean", "array": "array", "object": "object"}
+
 
 def _api_key():
     for name in ("GOOGLE_API_KEY", "GOOGLE_API_KEY_UMUTTNEFES", "GEMINI_API_KEY"):
@@ -35,35 +52,147 @@ def _api_key():
     return ""
 
 
-def _split_messages(messages):
-    """(system_text, turns) — system ayri, digerleri sirayla user/model turleri."""
+def _text_of(content):
+    if isinstance(content, list):
+        return "".join(p.get("text", "") for p in content if isinstance(p, dict))
+    return content or ""
+
+
+def sanitize_schema(schema):
+    """JSON Schema -> Gemini Schema (desteklenmeyen alanlar atilir)."""
+    if not isinstance(schema, dict):
+        return None
+    if "$ref" in schema or "oneOf" in schema or "allOf" in schema or "const" in schema:
+        return {"type": "string", "description": "serbest metin"}
+    out = {}
+    for key, val in schema.items():
+        if key not in SCHEMA_KEYS:
+            continue
+        if key == "properties" and isinstance(val, dict):
+            props = {}
+            for name, sub in val.items():
+                cleaned = sanitize_schema(sub) if isinstance(sub, dict) else None
+                props[str(name)] = cleaned or {"type": "string"}
+            out["properties"] = props
+        elif key == "items":
+            out["items"] = sanitize_schema(val) if isinstance(val, dict) else {"type": "string"}
+        elif key == "anyOf" and isinstance(val, list):
+            cleaned = [sanitize_schema(v) for v in val if isinstance(v, dict)]
+            if cleaned:
+                out["anyOf"] = cleaned
+        elif key == "type":
+            if isinstance(val, list):
+                types = [t for t in val if isinstance(t, str) and t in TYPE_MAP]
+                if types:
+                    out["type"] = types[0]
+                    if "null" in val:
+                        out["nullable"] = True
+            elif isinstance(val, str) and val in TYPE_MAP:
+                out["type"] = val
+        else:
+            out[key] = val
+    if "type" not in out and "properties" in out:
+        out["type"] = "object"
+    if "type" not in out and "anyOf" not in out:
+        return None
+    return out
+
+
+def openai_tools_to_gemini(tools):
+    decls = []
+    for tool in tools or []:
+        if not isinstance(tool, dict):
+            continue
+        fn = tool.get("function") if tool.get("type") == "function" else tool
+        if not isinstance(fn, dict):
+            continue
+        name = (fn.get("name") or "").strip()
+        if not name:
+            continue
+        decl = {"name": name}
+        desc = (fn.get("description") or "").strip()
+        if desc:
+            decl["description"] = desc[:1000]
+        params = sanitize_schema(fn.get("parameters") or {})
+        if params:
+            decl["parameters"] = params
+        decls.append(decl)
+    return decls
+
+
+def _call_id(name):
+    safe = re.sub(r"[^A-Za-z0-9_]", "_", name or "tool")[:40]
+    return "call_%s_%s" % (safe, uuid.uuid4().hex[:12])
+
+
+def _name_from_id(call_id):
+    match = re.match(r"^call_([A-Za-z0-9_]+?)_[0-9a-f]{12}$", call_id or "")
+    return match.group(1) if match else ""
+
+
+def build_turns(messages):
+    """OpenAI mesaj listesi -> (system_text, turns, son_mesaj_turu, son_icerik)."""
     system_parts, turns = [], []
+    call_names = {}
     for msg in messages or []:
         if not isinstance(msg, dict):
             continue
         role = (msg.get("role") or "").strip()
-        content = msg.get("content")
-        if isinstance(content, list):
-            content = "".join(p.get("text", "") for p in content if isinstance(p, dict))
-        content = (content or "").strip()
-        if not content:
-            continue
         if role == "system":
-            system_parts.append(content)
-        elif role in ("assistant", "model"):
-            turns.append({"role": "model", "parts": [{"text": content}]})
-        else:
-            turns.append({"role": "user", "parts": [{"text": content}]})
+            txt = _text_of(msg.get("content")).strip()
+            if txt:
+                system_parts.append(txt)
+            continue
+        if role in ("assistant", "model"):
+            parts = []
+            txt = _text_of(msg.get("content")).strip()
+            if txt:
+                parts.append({"text": txt})
+            for tc in msg.get("tool_calls") or []:
+                if not isinstance(tc, dict):
+                    continue
+                fn = tc.get("function") or {}
+                name = (fn.get("name") or "").strip()
+                args = fn.get("arguments")
+                if isinstance(args, str):
+                    try:
+                        args = json.loads(args) if args.strip() else {}
+                    except Exception:
+                        args = {"input": args}
+                if not isinstance(args, dict):
+                    args = {"input": args}
+                if tc.get("id"):
+                    call_names[tc["id"]] = name
+                parts.append({"functionCall": {"name": name, "args": args}})
+            if parts:
+                turns.append({"role": "model", "parts": parts})
+            continue
+        if role in ("tool", "function"):
+            name = (msg.get("name") or "").strip() or \
+                call_names.get(msg.get("tool_call_id") or "", "") or \
+                _name_from_id(msg.get("tool_call_id") or "")
+            content = _text_of(msg.get("content"))
+            fn_response = {"name": name or "tool",
+                           "response": {"result": content[:60000]}}
+            if msg.get("tool_call_id"):
+                fn_response["id"] = str(msg["tool_call_id"])
+            turns.append({"role": "user", "parts": [{"functionResponse": fn_response}]})
+            continue
+        txt = _text_of(msg.get("content")).strip()
+        if txt:
+            turns.append({"role": "user", "parts": [{"text": txt}]})
     return "\n\n".join(system_parts), turns
 
 
-async def _live_turn(messages):
+async def _live_turn(messages, tools=None, tool_choice=None):
+    """Tek Live oturumu: (metin, [tool_call], sure)."""
     key = _api_key()
     if not key:
         raise RuntimeError("GOOGLE_API_KEY yok")
-    system, turns = _split_messages(messages)
+    system, turns = build_turns(messages)
     if not turns:
         turns = [{"role": "user", "parts": [{"text": "Merhaba"}]}]
+    decls = openai_tools_to_gemini(tools)
     setup = {
         "model": "models/" + MODEL,
         "generationConfig": {"responseModalities": ["AUDIO"]},
@@ -71,32 +200,51 @@ async def _live_turn(messages):
     }
     if system:
         setup["systemInstruction"] = {"parts": [{"text": system}]}
-    parts = []
+    if decls:
+        setup["tools"] = [{"functionDeclarations": decls}]
+        mode = {"none": "NONE", "required": "ANY"}.get(str(tool_choice or "").lower(), "AUTO")
+        if mode != "AUTO":
+            setup["toolConfig"] = {"functionCallingConfig": {"mode": mode}}
+
+    # Son tur bir arac sonucuysa native toolResponse olarak gonderilir.
+    last = turns[-1]
+    is_tool_response = bool(last["parts"] and "functionResponse" in last["parts"][0])
+    history = turns[:-1] if is_tool_response or len(turns) > 1 else []
+
+    text_parts, calls = [], []
     url = WS_BASE + "?key=" + key
     async with websockets.connect(url, open_timeout=20, max_size=None, ping_interval=20) as ws:
         await ws.send(json.dumps({"setup": setup}))
         while True:
-            raw = await asyncio.wait_for(ws.recv(), timeout=TIMEOUT)
-            msg = json.loads(raw)
+            msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=TIMEOUT))
             if "setupComplete" in msg:
                 break
             if "error" in msg:
                 raise RuntimeError(json.dumps(msg["error"])[:400])
-        if len(turns) > 1:
-            await ws.send(json.dumps({"clientContent": {"turns": turns[:-1], "turnComplete": False}}))
-        await ws.send(json.dumps({"clientContent": {"turns": [turns[-1]], "turnComplete": True}}))
+        if history:
+            await ws.send(json.dumps({"clientContent": {"turns": history, "turnComplete": False}}))
+        if is_tool_response:
+            responses = [p["functionResponse"] for p in last["parts"] if "functionResponse" in p]
+            await ws.send(json.dumps({"toolResponse": {"functionResponses": responses}}))
+        else:
+            await ws.send(json.dumps({"clientContent": {"turns": [last], "turnComplete": True}}))
         while True:
-            raw = await asyncio.wait_for(ws.recv(), timeout=TIMEOUT)
-            msg = json.loads(raw)
+            msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=TIMEOUT))
             if "error" in msg:
                 raise RuntimeError(json.dumps(msg["error"])[:400])
+            if msg.get("toolCall"):
+                for call in (msg["toolCall"].get("functionCalls") or []):
+                    calls.append({"name": call.get("name") or "",
+                                  "args": call.get("args") or {}})
             content = msg.get("serverContent") or {}
-            text = (content.get("outputTranscription") or {}).get("text")
-            if text:
-                parts.append(text)
+            piece = (content.get("outputTranscription") or {}).get("text")
+            if piece:
+                text_parts.append(piece)
             if content.get("turnComplete"):
                 break
-    return "".join(parts).strip()
+            if calls and not content:
+                break
+    return "".join(text_parts).strip(), calls
 
 
 def _usage(messages, text):
@@ -108,7 +256,7 @@ def _usage(messages, text):
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
-    def log_message(self, fmt, *args):  # sessiz: kendi logumuzu yaziyoruz
+    def log_message(self, fmt, *args):
         return
 
     def _send_json(self, code, payload):
@@ -132,49 +280,101 @@ class Handler(BaseHTTPRequestHandler):
         try:
             req = json.loads(self.rfile.read(length) or b"{}")
         except Exception as exc:
-            self._send_json(400, {"error": {"message": "bad json: %s" % exc, "type": "invalid_request_error"}})
+            self._send_json(400, {"error": {"message": "bad json: %s" % exc,
+                                            "type": "invalid_request_error"}})
             return
         messages = req.get("messages") or []
         stream = bool(req.get("stream"))
+        tools = req.get("tools") or []
+        tool_choice = req.get("tool_choice")
         started = time.time()
         try:
-            text = asyncio.run(_live_turn(messages))
+            text, calls = asyncio.run(_live_turn(messages, tools, tool_choice))
             err = None
         except Exception as exc:
-            text, err = "", "%s: %s" % (type(exc).__name__, exc)
+            err = "%s: %s" % (type(exc).__name__, exc)
+            text, calls = "", []
+            # Arac tanimlari reddedilirse sohbet tamamen dusmesin: araclarsiz tekrar dene.
+            if tools:
+                sys.stderr.write("live_shim: arac tanimlariyla hata (%s), araclarsiz tekrar\n"
+                                 % err[:200])
+                sys.stderr.flush()
+                try:
+                    text, calls = asyncio.run(_live_turn(messages, [], tool_choice))
+                    err = None
+                except Exception as exc2:
+                    err = "%s: %s" % (type(exc2).__name__, exc2)
+                    text, calls = "", []
         elapsed = time.time() - started
-        sys.stderr.write("live_shim model=%s msgs=%d stream=%s chars=%d dur=%.1fs err=%s\n"
-                         % (MODEL, len(messages), stream, len(text), elapsed,
-                            (err or "-")[:160]))
+        sys.stderr.write(
+            "live_shim model=%s msgs=%d tools=%d stream=%s chars=%d calls=%d dur=%.1fs err=%s\n"
+            % (MODEL, len(messages), len(tools or []), stream, len(text), len(calls),
+               elapsed, (err or "-")[:200]))
         sys.stderr.flush()
         if err:
             self._send_json(502, {"error": {"message": err, "type": "upstream_error"}})
             return
+
         cid = "chatcmpl-" + uuid.uuid4().hex[:20]
         created = int(time.time())
+        if calls:
+            tool_calls = []
+            for call in calls:
+                tool_calls.append({
+                    "id": _call_id(call["name"]),
+                    "type": "function",
+                    "function": {"name": call["name"],
+                                 "arguments": json.dumps(call["args"], ensure_ascii=False)},
+                })
+            finish = "tool_calls"
+            message = {"role": "assistant",
+                       "content": text or None,
+                       "tool_calls": tool_calls}
+        else:
+            tool_calls, finish = [], "stop"
+            message = {"role": "assistant", "content": text}
+
         if not stream:
             self._send_json(200, {
                 "id": cid, "object": "chat.completion", "created": created, "model": MODEL,
-                "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
-                             "finish_reason": "stop"}],
+                "choices": [{"index": 0, "message": message, "finish_reason": finish}],
                 "usage": _usage(messages, text)})
             return
+
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "close")
         self.end_headers()
-        def chunk(delta, finish=None, usage=None):
+
+        def chunk(delta, finish_reason=None, usage=None):
             payload = {"id": cid, "object": "chat.completion.chunk", "created": created,
                        "model": MODEL,
-                       "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+                       "choices": [{"index": 0, "delta": delta,
+                                    "finish_reason": finish_reason}]}
             if usage is not None:
                 payload["usage"] = usage
-            self.wfile.write(b"data: " + json.dumps(payload).encode() + b"\n\n")
+            self.wfile.write(b"data: " + json.dumps(payload, ensure_ascii=False).encode() + b"\n\n")
             self.wfile.flush()
+
         try:
-            chunk({"role": "assistant", "content": text})
-            chunk({}, "stop", _usage(messages, text))
+            if tool_calls:
+                if text:
+                    chunk({"role": "assistant", "content": text})
+                else:
+                    chunk({"role": "assistant", "content": None})
+                for index, call in enumerate(tool_calls):
+                    chunk({"tool_calls": [{"index": index, "id": call["id"],
+                                           "type": "function",
+                                           "function": {"name": call["function"]["name"],
+                                                        "arguments": ""}}]})
+                    chunk({"tool_calls": [{"index": index,
+                                           "function": {"arguments":
+                                                        call["function"]["arguments"]}}]})
+                chunk({}, finish, _usage(messages, text))
+            else:
+                chunk({"role": "assistant", "content": text})
+                chunk({}, "stop", _usage(messages, text))
             self.wfile.write(b"data: [DONE]\n\n")
             self.wfile.flush()
         except Exception:
@@ -189,7 +389,8 @@ def main():
         return 1
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     server.daemon_threads = True
-    sys.stderr.write("live_shim listening on 127.0.0.1:%d model=%s\n" % (PORT, MODEL))
+    sys.stderr.write("live_shim listening on 127.0.0.1:%d model=%s (tools acik)\n"
+                     % (PORT, MODEL))
     sys.stderr.flush()
     server.serve_forever()
     return 0
