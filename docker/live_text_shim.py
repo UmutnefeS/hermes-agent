@@ -176,12 +176,7 @@ def build_turns(messages):
                            "response": {"result": content[:60000]}}
             if msg.get("tool_call_id"):
                 fn_response["id"] = str(msg["tool_call_id"])
-            turns.append({"role": "user", "parts": [
-                {"functionResponse": fn_response},
-                {"text": "[TOOL RESULT] %s -> %s" % (name or "tool", content[:8000])},
-                {"text": "Yukaridaki arac sonucunu kullanarak kullanicinin istegine yanit ver. "
-                         "Istek henuz tamamlanmadiysa siradaki araci cagir."},
-            ]})
+            turns.append({"role": "user", "parts": [{"functionResponse": fn_response}]})
             continue
         txt = _text_of(msg.get("content")).strip()
         if txt:
@@ -211,10 +206,34 @@ async def _live_turn(messages, tools=None, tool_choice=None):
         if mode != "AUTO":
             setup["toolConfig"] = {"functionCallingConfig": {"mode": mode}}
 
-    # Son tur bir arac sonucuysa native toolResponse olarak gonderilir.
+    # Son tur bir arac sonucuysa duz metin transkript gonderilir: bu model
+    # (AUDIO cikis) native toolResponse'tan sonra sohbete kayiyor, metin
+    # transkriptte ise arac sonucunu kullaniyor.
     last = turns[-1]
     is_tool_response = bool(last["parts"] and "functionResponse" in last["parts"][0])
-    history = turns[:-1] if is_tool_response or len(turns) > 1 else []
+    if is_tool_response:
+        transcript = []
+        for turn in turns:
+            for part in turn["parts"]:
+                if "text" in part:
+                    label = "KULLANICI" if turn["role"] == "user" else "ASISTAN"
+                    transcript.append("%s: %s" % (label, part["text"]))
+                elif "functionCall" in part:
+                    call = part["functionCall"]
+                    transcript.append("ASISTAN arac cagrisi: %s(%s)" % (
+                        call.get("name"),
+                        json.dumps(call.get("args") or {}, ensure_ascii=False)))
+                elif "functionResponse" in part:
+                    resp = part["functionResponse"]
+                    result = (resp.get("response") or {}).get("result", "")
+                    transcript.append("ARAC SONUCU (%s): %s" % (resp.get("name"), result))
+        body = "\n".join(transcript)
+        last = {"role": "user", "parts": [{"text": body + (
+            "\n\nYukaridaki arac sonucunu kullanarak kullanicinin son istegine kisa ve net "
+            "yanit ver. Istek henuz tamamlanmadiysa siradaki araci cagir.")}]}
+        turns = turns + [last]
+        is_tool_response = False
+    history = turns[:-1] if len(turns) > 1 else []
 
     text_parts, calls = [], []
     url = WS_BASE + "?key=" + key
