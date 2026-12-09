@@ -480,6 +480,7 @@ RUN mkdir -p /etc/cont-init.d && \
 COPY --chmod=0755 docker/cont-init.d/015-supervise-perms /etc/cont-init.d/015-supervise-perms
 COPY --chmod=0755 docker/cont-init.d/02-reconcile-profiles /etc/cont-init.d/02-reconcile-profiles
 COPY --chmod=0755 docker/cont-init.d/03-seed-news-cron /etc/cont-init.d/03-seed-news-cron
+COPY --chmod=0755 docker/cont-init.d/04-live-only-config /etc/cont-init.d/04-live-only-config
 
 # ---------- Runtime ----------
 ENV HERMES_WEB_DIST=/opt/hermes/hermes_cli/web_dist

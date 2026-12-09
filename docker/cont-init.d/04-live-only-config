@@ -1,0 +1,47 @@
+#!/command/with-contenv sh
+# shellcheck shell=sh
+# Hermes2 (Render, 512 MB): tek model gemini-4-live, Live API metin koprusu
+# (docker/live_text_shim.py, s6 servisi live-shim) uzerinden.
+#
+# Neden gerekli: $HERMES_HOME/config.yaml imajdan yalnizca ILK acilista kopyalanir
+# (stage2-hook seed_one), sonraki deploy'larda imajdaki ornek degisikligi etkin
+# config'e islemez. Bu betik etkin config'i her acilista istenen hale getirir.
+#
+# Ek olarak, config ilk kez degistiginde TEK SEFERLIK gercek bir model turu
+# calistirip sonucu loga yazar: deploy'un ayni acilista dogrulanabilmesi icin.
+# Asla acilisi bozmaz; her adim zaman asimli.
+set -u
+PY=/opt/hermes/.venv/bin/python
+[ -x "$PY" ] || { echo "[live-only] venv yok, atlandi"; exit 0; }
+run_as_hermes() { if [ "$(id -u)" = 0 ]; then s6-setuidgid hermes "$@"; else "$@"; fi; }
+
+OUT=$(run_as_hermes "$PY" /opt/hermes/docker/live_only_config.py 2>&1) || true
+printf '%s\n' "$OUT" | sed 's/^/[live-only] /'
+
+case "$OUT" in
+*CHANGED*)
+    echo "[live-only] tek seferlik dogrulama turu (kopru gecici olarak baslatiliyor)"
+    run_as_hermes sh -c 'nohup /opt/hermes/.venv/bin/python /opt/hermes/docker/live_text_shim.py >/tmp/live_shim_boot.log 2>&1 & echo $! >/tmp/live_shim_boot.pid'
+    i=0
+    while [ "$i" -lt 20 ]; do
+        if "$PY" -c "import socket;s=socket.socket();s.settimeout(1);s.connect(('127.0.0.1',8765))" 2>/dev/null; then
+            echo "[live-only] kopru hazir (127.0.0.1:8765, $i sn)"
+            break
+        fi
+        i=$((i + 1))
+        sleep 1
+    done
+    t0=$(date +%s)
+    ANS=$(run_as_hermes timeout 120 hermes chat -Q -q "Tek cumleyle kendini tanit." 2>&1 | tail -6)
+    t1=$(date +%s)
+    echo "[live-only] dogrulama: sure=$((t1 - t0))s cevap=$(printf '%s' "$ANS" | tr '\n' ' ' | cut -c1-400)"
+    if [ -f /tmp/live_shim_boot.pid ]; then
+        kill "$(cat /tmp/live_shim_boot.pid)" 2>/dev/null || true
+        sleep 2
+        kill -9 "$(cat /tmp/live_shim_boot.pid)" 2>/dev/null || true
+    fi
+    echo "[live-only] gecici kopru kapatildi; s6 servisi live-shim devralacak"
+    ;;
+esac
+
+exit 0
