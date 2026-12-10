@@ -136,13 +136,28 @@ def llm_sums(picked):
         return
 
 
+def _log_error(line):
+    """Hata defteri: stdout/stderr'i kirletmeden tek satir kayit (kurtarma icin)."""
+    home = os.environ.get("HERMES_HOME", "/opt/data")
+    path = os.path.join(home, "scripts", "news_errors.log")
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write("%s %s\n" % (datetime.now(TR).strftime("%Y-%m-%d %H:%M:%S"), line))
+    except OSError:
+        pass
+
+
 def main():
     now = datetime.now(timezone.utc)
     items = []
+    src_errors = []
     for src, url in FEEDS:
         try:
             root = ET.fromstring(fetch(url))
-        except Exception:
+        except Exception as exc:
+            src_errors.append("%s:%s" % (src, type(exc).__name__))
+            _log_error("kaynak hatasi %s %s" % (src, exc))
             continue
         for it in root.iter("item"):
             title = clean(it.findtext("title"))
@@ -190,15 +205,18 @@ def main():
             sent.append(info)
         else:
             failed.append("%d:%s" % (i + 1, info))
+            _log_error("gonderim hatasi %d %s | %s | %s" % (i + 1, info, x["title"], x["link"]))
         if i + 1 < len(picked):
             time.sleep(SEND_GAP)
     # stdout BOS kalir: cron bos cikti = sessiz basari, mesaj gitmez. Ayrinti yalnizca
     # HERMES_NEWS_LOG=1 iken (elle/acilis testi) veya hata varsa yazilir.
-    if verbose or failed:
-        print("news sent=%d ids=%s failed=%d %s" % (
-            len(sent), ",".join(sent) or "-", len(failed), ("errors=" + " | ".join(failed)) if failed else ""),
+    if verbose or (failed and not sent):
+        print("news sent=%d ids=%s failed=%d sources_failed=%s %s" % (
+            len(sent), ",".join(sent) or "-", len(failed), ",".join(src_errors) or "-",
+            ("errors=" + " | ".join(failed)) if failed else ""),
             file=sys.stderr)
-    if failed:
+    # Tek kaynak/gonderim arizasi cron'u dusurmez; yalnizca hicbir haber gitmediyse exit 1.
+    if not sent:
         sys.exit(1)
 
 
