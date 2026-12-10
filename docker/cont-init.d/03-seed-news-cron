@@ -10,8 +10,6 @@ SRC=/opt/hermes/docker/son_dakika_haberleri.py
 run_as_hermes() { if [ "$(id -u)" = 0 ]; then s6-setuidgid hermes "$@"; else "$@"; fi; }
 run_as_hermes sh -c '
   mkdir -p "$HERMES_HOME/scripts" && cp '"$SRC"' "$HERMES_HOME/scripts/son_dakika_haberleri.py"
-  # Kalicilik kaniti: her acilista kopyalanan betigin ozeti loga yazilir.
-  echo "[news-seed] son_dakika_haberleri.py md5=$(md5sum "$HERMES_HOME/scripts/son_dakika_haberleri.py" | cut -d" " -f1)"
   # Cron alt surecleri bot tokenini gormez (Hermes alt sureclerden siler). Acilista
   # burada, tam ortamla, 0600 bir dosyaya yazilir; betik oradan okur.
   if [ -n "${TELEGRAM_BOT_TOKEN:-}" ]; then
@@ -24,5 +22,11 @@ run_as_hermes sh -c '
     --timezone Europe/Istanbul --no-wrap-response --catch-up off \
     --script son_dakika_haberleri.py --no-agent
 ' >/dev/null 2>&1 || true
+
+# Kalicilik kaniti: her acilista kopyalanan betigin ozeti loga yazilir (blok
+# ciktisi yutuldugu icin burada, blok disinda).
+SEEDED="${HERMES_HOME:-/opt/data}/scripts/son_dakika_haberleri.py"
+MD5=$(md5sum "$SEEDED" 2>/dev/null | cut -d' ' -f1)
+echo "[news-seed] $SEEDED md5=${MD5:-yok}"
 
 exit 0
