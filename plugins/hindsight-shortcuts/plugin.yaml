@@ -1,0 +1,6 @@
+name: hindsight-shortcuts
+version: 1.0.0
+description: "Hindsight kısayolları: !k <sorgu> hafızada arar (recall), !h <metin> hafızaya kaydeder (retain). Gelen mesajı MCP aracı çağrısına çevirir."
+author: "Hermes2 (Mustafa)"
+provides_hooks:
+  - pre_gateway_dispatch

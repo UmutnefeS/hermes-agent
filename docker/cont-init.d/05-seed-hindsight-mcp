@@ -1,0 +1,15 @@
+#!/command/with-contenv sh
+# shellcheck shell=sh
+# Hermes2 (Render, kalici disk yok): Hindsight MCP sunucusu + !k/!h kisayol
+# plugini her acilista etkin config'e yazilir. Anahtar Render env'inde
+# (HINDSIGHT_API_KEY); config'te yalnizca ${HINDSIGHT_API_KEY} yer tutucusu
+# durur. Plugin imajda /opt/hermes/plugins/hindsight-shortcuts altinda.
+# Asla acilisi bozmaz.
+set -u
+PY=/opt/hermes/.venv/bin/python
+[ -x "$PY" ] || { echo "[hindsight] venv yok, atlandi"; exit 0; }
+run_as_hermes() { if [ "$(id -u)" = 0 ]; then s6-setuidgid hermes "$@"; else "$@"; fi; }
+
+OUT=$(run_as_hermes "$PY" /opt/hermes/docker/hindsight_boot.py 2>&1) || true
+printf '%s\n' "$OUT" | sed 's/^/[hindsight] /'
+exit 0

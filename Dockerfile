@@ -481,6 +481,8 @@ COPY --chmod=0755 docker/cont-init.d/015-supervise-perms /etc/cont-init.d/015-su
 COPY --chmod=0755 docker/cont-init.d/02-reconcile-profiles /etc/cont-init.d/02-reconcile-profiles
 COPY --chmod=0755 docker/cont-init.d/03-seed-news-cron /etc/cont-init.d/03-seed-news-cron
 COPY --chmod=0755 docker/cont-init.d/04-live-only-config /etc/cont-init.d/04-live-only-config
+# Hindsight MCP + !k/!h kisayollari (Render'da kalici disk yok, her acilista seed).
+COPY --chmod=0755 docker/cont-init.d/05-seed-hindsight-mcp /etc/cont-init.d/05-seed-hindsight-mcp
 
 # ---------- Runtime ----------
 ENV HERMES_WEB_DIST=/opt/hermes/hermes_cli/web_dist
