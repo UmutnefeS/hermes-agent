@@ -28,7 +28,7 @@ def _want() -> dict:
     return {
         "url": URL,
         "headers": {"Authorization": "Bearer ${HINDSIGHT_API_KEY}"},
-        "tools": {"include": ["retain", "recall"]},
+        "tools": {"include": ["retain", "recall"], "resources": False, "prompts": False},
         "timeout": 120,
         "connect_timeout": 30,
     }

@@ -4,8 +4,8 @@ Telegram'da Hermes'in slash öneki ``!`` olduğu için kullanıcı tanımlı kı
 diye bir ayar yok; bu plugin gelen mesajı ``pre_gateway_dispatch`` ile
 yönlendirir:
 
-* ``!k <sorgu>`` -> "Hindsight hafızasında ara" (``mcp_hindsight_recall``)
-* ``!h <metin>`` -> "Hindsight hafızasına kaydet" (``mcp_hindsight_retain``)
+* ``!k <sorgu>`` -> "Hindsight hafızasında ara" (``mcp__hindsight__recall``)
+* ``!h <metin>`` -> "Hindsight hafızasına kaydet" (``mcp__hindsight__retain``)
 
 Başka ``!`` komutlarına (``!new``, ``!stop`` ...) dokunmaz; onlar normal
 şekilde çalışır. Mesaj metni değiştirilir, gönderen/sohbet bilgisi korunur.
@@ -18,7 +18,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 RECALL_EMPTY = (
-    "Hindsight hafızasında kayıtlı son şeyleri listele (mcp_hindsight_recall "
+    "Hindsight hafızasında kayıtlı son şeyleri listele (mcp__hindsight__recall "
     "aracını kullan) ve kısaca özetle."
 )
 
@@ -40,7 +40,7 @@ def _on_pre_gateway_dispatch(event=None, gateway=None, session_store=None, **kwa
             "action": "rewrite",
             "text": (
                 "Hindsight hafızasında şunu ara ve kısaca özetle "
-                "(mcp_hindsight_recall aracını kullan): " + rest
+                "(mcp__hindsight__recall aracını kullan): " + rest
             ),
         }
     if cmd == "!h":
@@ -50,7 +50,7 @@ def _on_pre_gateway_dispatch(event=None, gateway=None, session_store=None, **kwa
             "action": "rewrite",
             "text": (
                 "Şunu Hindsight hafızasına kalıcı olarak kaydet "
-                "(mcp_hindsight_retain aracını kullan; sonucu tek satırda söyle): " + rest
+                "(mcp__hindsight__retain aracını kullan; sonucu tek satırda söyle): " + rest
             ),
         }
     return None
