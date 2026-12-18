@@ -144,6 +144,8 @@ def handle_read(args: dict, **_kw) -> str:
 # ---- !g kısayolu ---------------------------------------------------------
 
 def _on_pre_gateway_dispatch(event=None, gateway=None, session_store=None, **kwargs):
+    """``!g`` mesajlarını doğrudan işler: HTTP çağrısı burada yapılır, modele yalnızca
+    sonucu aktarmak kalır (araç seçimine bağlı kalmasın, deterministik olsun)."""
     text = getattr(event, "text", None)
     if not isinstance(text, str):
         return None
@@ -152,12 +154,15 @@ def _on_pre_gateway_dispatch(event=None, gateway=None, session_store=None, **kwa
         return None
     rest = stripped[2:].strip()
     if rest:
+        result = _post(rest)
         return {"action": "rewrite", "text": (
-            "Ortak grup sohbetine şu mesajı group_chat_send aracıyla yaz ve sonucu tek "
-            "satırda söyle: " + rest)}
+            "Kullanıcı ortak gruba şunu yazdı: " + rest + "\n"
+            "Sonuç: " + result + "\n"
+            "Bu sonucu tek satırda, aynen aktar; başka bir şey ekleme.")}
+    result = _read(10)
     return {"action": "rewrite", "text": (
-        "Ortak grup sohbetindeki son 10 mesajı group_chat_read aracıyla oku ve [saat] "
-        "makine/kim: metin biçiminde listele.")}
+        "Ortak grup sohbetinin son mesajları aşağıda. Bunları aynen, [saat] makine/kim: "
+        "metin biçiminde göster; yorum veya giriş cümlesi ekleme.\n" + result)}
 
 
 def register(ctx) -> None:
