@@ -152,6 +152,11 @@ def _on_pre_gateway_dispatch(event=None, gateway=None, session_store=None, **kwa
     stripped = text.strip()
     if not stripped.lower().startswith("!g"):
         return None
+    # Ortak grup sohbetinde !g'ye SADECE Hermes1 (telefon) cevap verir; bu bot
+    # grupta susar (ayni mesaji her bot gonderirse cift kayit olur). DM'de normal.
+    ctype = str(getattr(getattr(event, "source", None), "chat_type", "") or "").strip().lower()
+    if ctype in ("group", "forum", "channel", "supergroup"):
+        return {"action": "skip", "reason": "grup sohbetinde !g yalniz Hermes1 tarafindan cevaplanir"}
     rest = stripped[2:].strip()
     if rest:
         result = _post(rest)
