@@ -1,0 +1,6 @@
+name: groupchat
+version: 1.0.0
+description: "Ortak grup sohbeti (!g): makineler arası tek akış. !g <mesaj> yazar, !g son mesajları okur. Araçlar: group_chat_send / group_chat_read."
+author: "Hermes2 (Mustafa)"
+provides_hooks:
+  - pre_gateway_dispatch

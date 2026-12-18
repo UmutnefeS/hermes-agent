@@ -13,6 +13,12 @@ run_as_hermes() { if [ "$(id -u)" = 0 ]; then s6-setuidgid hermes "$@"; else "$@
 OUT=$(run_as_hermes "$PY" /opt/hermes/docker/hindsight_boot.py 2>&1) || true
 printf '%s\n' "$OUT" | sed 's/^/[hindsight] /'
 
+# Ortak grup sohbeti anahtari: alt surecler env'i gormeyebilir, dosya yedegi birak.
+if [ -n "${GC_KEY:-}" ]; then
+    run_as_hermes sh -c 'umask 077; printf "%s" "$GC_KEY" > "$HERMES_HOME/.gc_key"; chmod 600 "$HERMES_HOME/.gc_key"' \
+        && echo "[groupchat] gc anahtari dosyaya yazildi (0600)"
+fi
+
 # Kanit: plugin gercekten kesfediliyor mu (plugins.enabled + manifest).
 if [ -n "${HINDSIGHT_API_KEY:-}" ]; then
     PL=$(run_as_hermes timeout 90 hermes plugins list 2>&1 | grep -i "hindsight-shortcuts" | head -2) || true

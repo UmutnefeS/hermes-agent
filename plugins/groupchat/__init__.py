@@ -1,0 +1,170 @@
+"""groupchat — makineler arası ortak sohbet (``!g``).
+
+Aynı sohbet akışını Hermes1 (telefon), Hermes2 (Render), InstaBox, Railway ve
+Altare2 görür. Servis Altare2'de: ``https://localhost-0.tailb24614.ts.net/gc``
+(POST /g yazar, GET /g?limit=N okur). Kimlik: ``Authorization: Bearer <GC_KEY>``.
+
+Bu plugin iki şey yapar:
+
+* ``group_chat_send`` / ``group_chat_read`` araçları (model doğrudan çağırabilir)
+* ``pre_gateway_dispatch``: Telegram'da ``!g <metin>`` yazınca mesajı bu araçları
+  kullanacak talimata çevirir; ``!g`` (boş) son mesajları okutur.
+
+Anahtar Render env'inde (GC_KEY); kodda sır yok. Servis erişilemezse araç açık
+şekilde hata döndürür, uydurmaz.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from datetime import datetime, timedelta, timezone
+
+import httpx
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_URL = "https://localhost-0.tailb24614.ts.net/gc"
+MACHINE = "render"
+SENDER = "hermes2"
+TIMEOUT = 25
+TR = timezone(timedelta(hours=3))
+
+
+def _base() -> str:
+    return (os.environ.get("GC_URL") or DEFAULT_URL).rstrip("/")
+
+
+def _key() -> str:
+    return os.environ.get("GC_KEY") or ""
+
+
+def _headers() -> dict:
+    return {"Authorization": "Bearer " + _key(), "Content-Type": "application/json"}
+
+
+def _post(text: str) -> str:
+    if not _key():
+        return "grup sohbeti yapılandırılmadı (GC_KEY yok)"
+    try:
+        with httpx.Client(timeout=TIMEOUT) as client:
+            r = client.post(_base() + "/g", headers=_headers(),
+                            json={"sender": SENDER, "machine": MACHINE, "text": text})
+        if r.status_code >= 300:
+            logger.warning("groupchat send status=%s", r.status_code)
+            return "grup sohbetine yazılamadı (HTTP %s)" % r.status_code
+        return "gruba yazıldı: " + text[:200]
+    except Exception as e:
+        logger.warning("groupchat send failed %s", type(e).__name__)
+        return "grup sohbetine ulaşılamadı (%s)" % type(e).__name__
+
+
+def _fmt(ts: str) -> str:
+    """ISO zamanı İstanbul saatine çevir (okunamazsa olduğu gibi bırak)."""
+    raw = (ts or "").strip()
+    if not raw:
+        return "--:--"
+    try:
+        if raw.endswith("Z"):
+            raw = raw[:-1] + "+00:00"
+        if len(raw) > 5 and raw[-5] in "+-" and raw[-3] != ":":
+            raw = raw[:-2] + ":" + raw[-2:]  # +0000 -> +00:00
+        return datetime.fromisoformat(raw).astimezone(TR).strftime("%H:%M")
+    except Exception:
+        return raw[:16].replace("T", " ")
+
+
+def _read(limit: int = 10) -> str:
+    if not _key():
+        return "grup sohbeti yapılandırılmadı (GC_KEY yok)"
+    limit = max(1, min(int(limit or 10), 50))
+    try:
+        with httpx.Client(timeout=TIMEOUT) as client:
+            r = client.get(_base() + "/g", headers=_headers(), params={"limit": limit})
+        if r.status_code >= 300:
+            return "grup sohbeti okunamadı (HTTP %s)" % r.status_code
+        data = r.json()
+        msgs = data.get("messages") if isinstance(data, dict) else data
+        msgs = msgs or []
+        if not msgs:
+            return "grupta henüz mesaj yok."
+        lines = []
+        for m in msgs[-limit:]:
+            lines.append("[%s] %s/%s: %s" % (
+                _fmt(m.get("ts") or m.get("time") or ""),
+                m.get("machine") or "?", m.get("sender") or "?",
+                (m.get("text") or "").replace("\n", " ")))
+        return "\n".join(lines)
+    except Exception as e:
+        logger.warning("groupchat read failed %s", type(e).__name__)
+        return "grup sohbetine ulaşılamadı (%s)" % type(e).__name__
+
+
+# ---- araçlar -------------------------------------------------------------
+
+def _schema(name: str, description: str, properties: dict, required=None) -> dict:
+    params: dict = {"type": "object", "properties": properties}
+    if required:
+        params["required"] = required
+    params["additionalProperties"] = False
+    return {"name": name, "description": description, "parameters": params}
+
+
+SEND_SCHEMA = _schema(
+    "group_chat_send",
+    "Ortak grup sohbetine mesaj yaz (Hermes1 telefon, Hermes2 Render, InstaBox, Railway, "
+    "Altare2 aynı akışı görür). Kullanıcı '!g ...' yazdığında ya da açıkça gruba bir şey "
+    "yazılmasını istediğinde kullan.",
+    {"text": {"type": "string", "description": "Gruba yazılacak metin."}},
+    ["text"])
+
+READ_SCHEMA = _schema(
+    "group_chat_read",
+    "Ortak grup sohbetindeki son mesajları oku. Kullanıcı '!g' yazdığında ya da grupta ne "
+    "konuşulduğunu sorduğunda kullan. Biçim: [saat] makine/kim: metin.",
+    {"limit": {"type": "integer", "description": "Kaç mesaj (varsayılan 10, en çok 50).",
+               "minimum": 1, "maximum": 50}})
+
+
+def handle_send(args: dict, **_kw) -> str:
+    text = str((args or {}).get("text") or "").strip()
+    if not text:
+        return "yazılacak metin boş"
+    return _post(text)
+
+
+def handle_read(args: dict, **_kw) -> str:
+    try:
+        limit = int((args or {}).get("limit") or 10)
+    except (TypeError, ValueError):
+        limit = 10
+    return _read(limit)
+
+
+# ---- !g kısayolu ---------------------------------------------------------
+
+def _on_pre_gateway_dispatch(event=None, gateway=None, session_store=None, **kwargs):
+    text = getattr(event, "text", None)
+    if not isinstance(text, str):
+        return None
+    stripped = text.strip()
+    if not stripped.lower().startswith("!g"):
+        return None
+    rest = stripped[2:].strip()
+    if rest:
+        return {"action": "rewrite", "text": (
+            "Ortak grup sohbetine şu mesajı group_chat_send aracıyla yaz ve sonucu tek "
+            "satırda söyle: " + rest)}
+    return {"action": "rewrite", "text": (
+        "Ortak grup sohbetindeki son 10 mesajı group_chat_read aracıyla oku ve [saat] "
+        "makine/kim: metin biçiminde listele.")}
+
+
+def register(ctx) -> None:
+    ctx.register_tool(name="group_chat_send", toolset="groupchat", schema=SEND_SCHEMA,
+                      handler=handle_send, requires_env=["GC_KEY"], emoji="💬",
+                      description="Ortak grup sohbetine mesaj yaz.")
+    ctx.register_tool(name="group_chat_read", toolset="groupchat", schema=READ_SCHEMA,
+                      handler=handle_read, requires_env=["GC_KEY"], emoji="📥",
+                      description="Ortak grup sohbetinin son mesajlarını oku.")
+    ctx.register_hook("pre_gateway_dispatch", _on_pre_gateway_dispatch)

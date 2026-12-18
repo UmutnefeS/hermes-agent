@@ -483,6 +483,9 @@ COPY --chmod=0755 docker/cont-init.d/03-seed-news-cron /etc/cont-init.d/03-seed-
 COPY --chmod=0755 docker/cont-init.d/04-live-only-config /etc/cont-init.d/04-live-only-config
 # Hindsight MCP + !k/!h kisayollari (Render'da kalici disk yok, her acilista seed).
 COPY --chmod=0755 docker/cont-init.d/05-seed-hindsight-mcp /etc/cont-init.d/05-seed-hindsight-mcp
+# Ortak grup sohbeti (!g): gc komut satiri araci + plugin (plugins/groupchat).
+COPY --chmod=0755 docker/gc.py /opt/hermes/docker/gc.py
+COPY --chmod=0755 docker/gc.sh /usr/local/bin/gc
 
 # ---------- Runtime ----------
 ENV HERMES_WEB_DIST=/opt/hermes/hermes_cli/web_dist

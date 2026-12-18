@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 URL = "https://localhost-0.tailb24614.ts.net:8443/mcp/hermes/"
-PLUGIN = "hindsight-shortcuts"
+PLUGINS = ("hindsight-shortcuts", "groupchat")
 
 
 def _want() -> dict:
@@ -58,8 +58,9 @@ def main() -> int:
     updates: dict = {}
     if current != _want():
         updates["mcp_servers.hindsight"] = _want()
-    if PLUGIN not in enabled_list:
-        updates["plugins.enabled"] = enabled_list + [PLUGIN]
+    missing = [p for p in PLUGINS if p not in enabled_list]
+    if missing:
+        updates["plugins.enabled"] = enabled_list + missing
     if not updates:
         print("OK degisiklik yok")
         return 0
@@ -74,7 +75,8 @@ def main() -> int:
     try:
         again = load_config() or {}
         mcp_ok = (again.get("mcp_servers") or {}).get("hindsight", {}).get("url") == URL
-        plug_ok = PLUGIN in ((again.get("plugins") or {}).get("enabled") or [])
+        enabled_after = (again.get("plugins") or {}).get("enabled") or []
+        plug_ok = all(p in enabled_after for p in PLUGINS)
     except Exception as exc:
         cfg_path.write_bytes(backup.read_bytes())
         print("ROLLBACK ayristirma hatasi: %s: %s" % (type(exc).__name__, exc))
