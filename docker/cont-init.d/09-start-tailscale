@@ -1,0 +1,8 @@
+#!/command/with-contenv sh
+set -u
+[ -n "${TS_AUTHKEY:-}" ] || exit 0
+[ -x /usr/local/bin/tailscaled ] || exit 0
+run_as_hermes() { if [ "$(id -u)" = 0 ]; then s6-setuidgid hermes "$@"; else "$@"; fi; }
+OUT=$(run_as_hermes sh /opt/hermes/docker/start-tailscale.sh 2>&1) || true
+printf '%s\n' "$OUT" | sed 's/^/[tailscale] /'
+exit 0
