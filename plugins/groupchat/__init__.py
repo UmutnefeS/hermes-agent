@@ -29,6 +29,8 @@ MACHINE = "render"
 SENDER = "hermes2"
 TIMEOUT = 40
 TR = timezone(timedelta(hours=3))
+# Cloudflare, varsayilan python UA'sini 403 ile engelliyor: acik UA gonder.
+UA = "gc/1.0 (hermes2)"
 
 
 def _base() -> str:
@@ -40,7 +42,8 @@ def _key() -> str:
 
 
 def _headers() -> dict:
-    return {"Authorization": "Bearer " + _key(), "Content-Type": "application/json"}
+    return {"Authorization": "Bearer " + _key(), "Content-Type": "application/json",
+            "User-Agent": UA}
 
 
 def _request(method: str, path: str, **kw):

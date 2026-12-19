@@ -45,7 +45,8 @@ def key() -> str:
 
 
 def headers() -> dict:
-    return {"Authorization": "Bearer " + key(), "Content-Type": "application/json; charset=utf-8"}
+    return {"Authorization": "Bearer " + key(), "Content-Type": "application/json; charset=utf-8",
+            "User-Agent": "gc/1.0 (hermes2)"}
 
 
 def fmt_time(ts: str) -> str:

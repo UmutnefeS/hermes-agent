@@ -32,7 +32,8 @@ def key():
 def call(path, body=None, timeout=20):
     data = json.dumps(body, ensure_ascii=False).encode() if body is not None else None
     r = urllib.request.Request(URL + path, data,
-        {"Authorization": "Bearer " + key(), "Content-Type": "application/json"},
+        {"Authorization": "Bearer " + key(), "Content-Type": "application/json",
+         "User-Agent": "gc/1.0 (hermes2)"},
         method="POST" if body is not None else "GET")
     try:
         with urllib.request.urlopen(r, timeout=timeout) as resp:
@@ -97,7 +98,8 @@ def run_job(job):
     body = {"model": "hermes-agent", "messages": [{"role": "user", "content": prompt}]}
     r = urllib.request.Request(API_URL + "/v1/chat/completions",
         json.dumps(body, ensure_ascii=False).encode(),
-        {"Authorization": "Bearer " + api_key(), "Content-Type": "application/json"}, method="POST")
+        {"Authorization": "Bearer " + api_key(), "Content-Type": "application/json",
+         "User-Agent": "gc/1.0 (hermes2)"}, method="POST")
     try:
         with urllib.request.urlopen(r, timeout=JOB_TIMEOUT) as resp:
             d = json.load(resp)

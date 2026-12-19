@@ -20,7 +20,7 @@ import os
 import sys
 from pathlib import Path
 
-URL = "https://localhost-0.tailb24614.ts.net:8443/mcp/hermes/"
+URL = "https://gchat.go.altare.global/hindsight/mcp/hermes/"
 PLUGINS = ("hindsight-shortcuts", "groupchat")
 
 
