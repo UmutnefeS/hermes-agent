@@ -24,7 +24,7 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_URL = "https://localhost-0.tailb24614.ts.net/gc"
+DEFAULT_URL = "https://gchat.go.altare.global"
 MACHINE = "render"
 SENDER = "hermes2"
 TIMEOUT = 40

@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-DEFAULT_URL = "https://localhost-0.tailb24614.ts.net/gc"
+DEFAULT_URL = "https://gchat.go.altare.global"
 TR = timezone(timedelta(hours=3))
 
 

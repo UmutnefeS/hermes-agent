@@ -15,7 +15,7 @@ HOME_DIR="${HERMES_HOME:-/opt/data}"
 if pgrep -f groupchat_watcher.py >/dev/null 2>&1; then echo "[gc-watcher] zaten calisiyor"; exit 0; fi
 
 export GC_MACHINE=render
-export GC_URL="https://localhost-0.tailb24614.ts.net/gc"
+export GC_URL="${GC_URL:-https://gchat.go.altare.global}"
 export GC_KEYFILE="$HOME_DIR/.gc_key"
 export GC_STATE="$HOME_DIR/state-render.json"
 export GC_POLL=15
