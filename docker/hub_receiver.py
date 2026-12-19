@@ -173,6 +173,37 @@ def save_state(st: dict) -> None:
         pass
 
 
+def wait_for_api(limit_s: int = 180) -> bool:
+    """Gateway API'si hazir olana kadar bekle (acilista cont-init, gateway'den once calisir)."""
+    deadline = time.time() + limit_s
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(API_URL + "/health", timeout=5) as resp:
+                if resp.status < 500:
+                    print("[hub-recv] gateway API hazir", flush=True)
+                    return True
+        except Exception:
+            pass
+        time.sleep(5)
+    print("[hub-recv] gateway API hazir olmadi (%ss)" % limit_s, flush=True)
+    return False
+
+
+def already_claimed(msg_id) -> bool:
+    """Ayni id icin baska bir makine (veya onceki tur) 'aldim/bitti <id>' yazmis mi?"""
+    try:
+        code, data = call("/g?limit=60")
+        if code != 200:
+            return False
+        for m in data.get("messages", []):
+            t = (m.get("text") or "").strip()
+            if t in ("aldim %s" % msg_id, "bitti %s" % msg_id) or t.startswith("aldim %s " % msg_id):
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def run_job(job: str) -> str:
     prompt = ("Bu is ortak gruptan devredildi. Baska makineye devretme; isi yap ve en fazla "
               "2 cumlelik kisa sonuc ver. Is: " + job)
@@ -203,6 +234,9 @@ def handle(msg: dict) -> None:
     if used and used > MEM_LIMIT_MB:
         say("atlandi %s: bellek %d MB > %d MB" % (msg.get("id"), used, MEM_LIMIT_MB))
         return
+    if already_claimed(msg.get("id")):
+        print("[hub-recv] %s zaten sahiplenilmis, atlandi" % msg.get("id"), flush=True)
+        return
     log_mem("is-alindi")
     say("aldim %s" % msg.get("id"))
     result = run_job(m.group(2).strip())
@@ -231,6 +265,7 @@ def main() -> None:
     if not key():
         print("[hub-recv] GC_KEY yok, cikiyor", flush=True)
         return
+    wait_for_api()
     st = load_state()
     print("[hub-recv] basladi last_id=%s poll=%ss mem_limit=%sMB" % (st["last_id"], POLL, MEM_LIMIT_MB), flush=True)
     log_mem("baslangic")
