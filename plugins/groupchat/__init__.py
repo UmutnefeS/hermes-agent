@@ -169,6 +169,9 @@ def _on_pre_gateway_dispatch(event=None, gateway=None, session_store=None, **kwa
     if ctype in ("group", "forum", "channel", "supergroup"):
         return {"action": "skip", "reason": "grup sohbetinde !g yalniz Hermes1 tarafindan cevaplanir"}
     rest = stripped[2:].strip()
+    # "!g oku" da okuma sayilir (ciplak "!g" gateway'de komut gibi ele alinabiliyor).
+    if rest.lower() in ("oku", "read", "liste", "list"):
+        rest = ""
     if rest:
         result = _post(rest)
         return {"action": "rewrite", "text": (
@@ -187,7 +190,7 @@ def _cmd_g(raw_args: str = "", **kwargs) -> str:
     """``/g`` (Telegram'da ``!g``) komutu: args varsa gruba yazar, yoksa son 20 mesajı okur.
     Model çağrısı yok; cevap deterministik."""
     text = (raw_args or "").strip()
-    if text:
+    if text and text.lower() not in ("oku", "read", "liste", "list"):
         return _post(text)
     return _read(20)
 
