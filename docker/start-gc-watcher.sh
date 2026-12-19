@@ -19,8 +19,10 @@ export GC_URL="https://localhost-0.tailb24614.ts.net/gc"
 export GC_KEYFILE="$HOME_DIR/.gc_key"
 export GC_STATE="$HOME_DIR/state-render.json"
 export GC_POLL=15
-export GC_ALLOW="telefon,railway,instabox-umutnefes,instabox-eross75,basic,altare2"
+export GC_ALLOW="altare2,telefon,railway,instabox-umutnefes,instabox-eross75,basic"
 export GC_API_URL="http://127.0.0.1:10000"
+# Bekleyen devirler kacmasin: acilista 48. mesajdan sonrasini isle (claim mukerreri engeller).
+export GC_STATE_INIT_AFTER="${GC_STATE_INIT_AFTER:-48}"
 
 nohup "$PY" /opt/hermes/docker/groupchat_watcher.py >>"$HOME_DIR/watcher.log" 2>&1 &
 echo "[gc-watcher] baslatildi pid=$!"

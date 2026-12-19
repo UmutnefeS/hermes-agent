@@ -48,8 +48,18 @@ def load_state():
         with open(STATE) as f:
             return json.load(f)
     except Exception:
-        # Ilk acilis (Render'da disk yok): gecmisi isleme, en son mesajdan basla.
+        # Ilk acilis (Render'da disk yok). GC_STATE_INIT_AFTER verilmisse oradan
+        # basla (bekleyen devirler islenir; /claim zaten mukerrer isi engeller),
+        # yoksa gecmisi atlayip en son mesajdan basla.
         st = {"last_id": 0}
+        init_after = os.environ.get("GC_STATE_INIT_AFTER")
+        if init_after not in (None, ""):
+            try:
+                st["last_id"] = max(int(init_after) - 1, 0)
+            except ValueError:
+                st["last_id"] = 0
+            save_state(st)
+            return st
         try:
             code, data = call("/g?limit=50")
             if code == 200:
