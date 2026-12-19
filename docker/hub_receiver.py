@@ -145,20 +145,22 @@ def log_mem(tag: str) -> None:
 
 
 def load_state() -> dict:
+    """Ilk acilis: son 30 mesajin EN KUCUGU - 1'den basla (ne gecmisi atla ne kacir)."""
     try:
         with open(STATE, encoding="utf-8") as fh:
             return json.load(fh)
     except Exception:
-        st = {"last_id": 0}
-        try:
-            code, data = call("/g?limit=50")
-            if code == 200:
-                ids = [m.get("id", 0) for m in data.get("messages", [])]
-                st["last_id"] = max(ids) if ids else 0
-        except Exception:
-            pass
-        save_state(st)
-        return st
+        pass
+    st = {"last_id": 0}
+    try:
+        code, data = call("/g?limit=30")
+        if code == 200:
+            ids = [m.get("id", 0) for m in data.get("messages", [])]
+            st["last_id"] = max(min(ids) - 1, 0) if ids else 0
+    except Exception:
+        pass
+    save_state(st)
+    return st
 
 
 def save_state(st: dict) -> None:
@@ -190,6 +192,8 @@ def run_job(job: str) -> str:
 
 
 def handle(msg: dict) -> None:
+    if (msg.get("machine") or "") == MACHINE:
+        return  # kendi urettigimiz mesaj: dongu korumasi
     if (msg.get("machine") or "") not in ALLOW:
         return
     m = DEV.match(msg.get("text") or "")
@@ -201,9 +205,26 @@ def handle(msg: dict) -> None:
         return
     log_mem("is-alindi")
     say("aldim %s" % msg.get("id"))
-    time.sleep(1)
     result = run_job(m.group(2).strip())
-    say("bitti %s: %s" % (msg.get("id"), result))
+    say(result)
+    say("bitti %s" % msg.get("id"))
+    tg_say(result)
+
+
+def tg_say(text: str) -> bool:
+    """Ciktiyi Telegram grubuna da gonder."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN") or ""
+    chat = os.environ.get("GC_TG_CHAT") or ""
+    if not token or not chat:
+        return False
+    try:
+        body = json.dumps({"chat_id": chat, "text": (text or "")[:4000]}, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request("https://api.telegram.org/bot" + token + "/sendMessage", body,
+                                     {"Content-Type": "application/json", "User-Agent": UA}, method="POST")
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return bool(json.load(resp).get("ok"))
+    except Exception:
+        return False
 
 
 def main() -> None:
