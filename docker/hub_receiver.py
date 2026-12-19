@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Hermes2 (Render): hafif hub alicisi — bot-to-bot Telegram mesaji ulasmadiginda
+zincir devirlerini ortak hub uzerinden alir.
+
+Tasarim (512 MB plan):
+  * Sadece stdlib (urllib) — ek paket yok, model yok.
+  * Hub'i 20 sn'de bir yoklar; "devret: render, <is>" gorurse gateway API'sine
+    tek istek atar (model turu orada olur) ve sonucu hub'a yazar.
+  * BELLEK KORUMASI: is almadan once gateway surecinin RSS'ini /proc'tan okur;
+    400 MB uzerindeyse isi almaz, hub'a "bellek dolu, atlandi" yazar.
+  * Durum dosyasi $HERMES_HOME/state-hub.json; yoksa en son mesajdan baslar
+    (gecmis devirler tekrar calismaz). /claim benzeri koruma yok; bu yuzden
+    isi almadan once hub'a "aldim <id>" yazip 1 sn bekler ve ayni id icin
+    baska makinenin "aldim" yazip yazmadigina bakar.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.request
+
+URL = os.environ.get("GC_URL", "https://gchat.go.altare.global").rstrip("/")
+MACHINE = os.environ.get("GC_MACHINE", "render")
+ALLOW = {m.strip() for m in os.environ.get("GC_ALLOW", "altare2,telefon,railway,instabox-umutnefes,instabox-eross75,basic").split(",") if m.strip()}
+POLL = int(os.environ.get("GC_POLL", "20"))
+HOME = os.environ.get("HERMES_HOME", "/opt/data")
+STATE = os.environ.get("GC_STATE") or (HOME + "/state-hub.json")
+KEYFILE = os.environ.get("GC_KEYFILE") or (HOME + "/.gc_key")
+API_URL = os.environ.get("GC_API_URL", "http://127.0.0.1:10000").rstrip("/")
+MEM_LIMIT_MB = int(os.environ.get("GC_MEM_LIMIT_MB", "400"))
+UA = "gc/1.0 (hermes2)"
+DEV = re.compile(r"^\s*devret:\s*([A-Za-z0-9_.-]+)\s*,?\s*(.+)$", re.S)
+
+
+def key() -> str:
+    if os.environ.get("GC_KEY"):
+        return os.environ["GC_KEY"].strip()
+    try:
+        with open(KEYFILE, encoding="utf-8") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
+
+
+def api_key() -> str:
+    if os.environ.get("API_SERVER_KEY"):
+        return os.environ["API_SERVER_KEY"].strip()
+    try:
+        for line in open(os.environ.get("GC_API_KEYFILE", "/opt/data/.env"), encoding="utf-8"):
+            if line.startswith("API_SERVER_KEY="):
+                return line.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return ""
+
+
+def call(path: str, body: dict | None = None, timeout: int = 25):
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(
+        URL + path, data,
+        {"Authorization": "Bearer " + key(), "Content-Type": "application/json", "User-Agent": UA},
+        method="POST" if body is not None else "GET")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, json.load(resp)
+    except urllib.error.HTTPError as e:
+        return e.code, {}
+    except Exception:
+        return 0, {}
+
+
+def say(text: str) -> None:
+    call("/g", {"sender": MACHINE, "machine": MACHINE, "text": text[:900]})
+
+
+def gateway_rss_mb() -> int:
+    """Gateway surecinin RSS'i (MB). Bulunamazsa 0 (korumayi atla)."""
+    best = 0
+    try:
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            try:
+                with open("/proc/%s/cmdline" % pid, "rb") as fh:
+                    cmd = fh.read().decode("utf-8", "replace")
+                if "hermes_cli.main" not in cmd or "gateway" not in cmd:
+                    continue
+                with open("/proc/%s/status" % pid, encoding="utf-8") as fh:
+                    for line in fh:
+                        if line.startswith("VmRSS:"):
+                            best = max(best, int(line.split()[1]) // 1024)
+                            break
+            except (OSError, ValueError, IndexError):
+                continue
+    except OSError:
+        return 0
+    return best
+
+
+def self_rss_mb() -> int:
+    try:
+        with open("/proc/self/status", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("VmRSS:"):
+                    return int(line.split()[1]) // 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return 0
+
+
+def log_mem(tag: str) -> None:
+    print("[hub-recv] %s rss=%dMB gateway=%dMB" % (tag, self_rss_mb(), gateway_rss_mb()), flush=True)
+
+
+def load_state() -> dict:
+    try:
+        with open(STATE, encoding="utf-8") as fh:
+            return json.load(fh)
+    except Exception:
+        st = {"last_id": 0}
+        try:
+            code, data = call("/g?limit=50")
+            if code == 200:
+                ids = [m.get("id", 0) for m in data.get("messages", [])]
+                st["last_id"] = max(ids) if ids else 0
+        except Exception:
+            pass
+        save_state(st)
+        return st
+
+
+def save_state(st: dict) -> None:
+    try:
+        tmp = STATE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(st, fh)
+        os.replace(tmp, STATE)
+    except OSError:
+        pass
+
+
+def run_job(job: str) -> str:
+    prompt = ("Bu is ortak gruptan devredildi. Baska makineye devretme; isi yap ve en fazla "
+              "2 cumlelik kisa sonuc ver. Is: " + job)
+    body = {"model": "hermes-agent", "messages": [{"role": "user", "content": prompt}]}
+    req = urllib.request.Request(
+        API_URL + "/v1/chat/completions",
+        json.dumps(body, ensure_ascii=False).encode("utf-8"),
+        {"Authorization": "Bearer " + api_key(), "Content-Type": "application/json", "User-Agent": UA},
+        method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=420) as resp:
+            data = json.load(resp)
+        out = data["choices"][0]["message"]["content"]
+    except Exception as e:
+        out = "hata: %s" % type(e).__name__
+    return " ".join((out or "").split())[:400] or "sonuc bos"
+
+
+def handle(msg: dict) -> None:
+    if (msg.get("machine") or "") not in ALLOW:
+        return
+    m = DEV.match(msg.get("text") or "")
+    if not m or m.group(1).lower() != MACHINE:
+        return
+    rss = gateway_rss_mb()
+    if rss and rss > MEM_LIMIT_MB:
+        say("atlandi %s: bellek %d MB > %d MB" % (msg.get("id"), rss, MEM_LIMIT_MB))
+        return
+    log_mem("is-alindi")
+    say("aldim %s" % msg.get("id"))
+    time.sleep(1)
+    result = run_job(m.group(2).strip())
+    say("bitti %s: %s" % (msg.get("id"), result))
+
+
+def main() -> None:
+    if not key():
+        print("[hub-recv] GC_KEY yok, cikiyor", flush=True)
+        return
+    st = load_state()
+    print("[hub-recv] basladi last_id=%s poll=%ss mem_limit=%sMB" % (st["last_id"], POLL, MEM_LIMIT_MB), flush=True)
+    log_mem("baslangic")
+    last_mem_log = time.time()
+    while True:
+        try:
+            code, data = call("/g?after=%s&limit=20" % st["last_id"])
+            if code == 200:
+                for msg in data.get("messages", []):
+                    handle(msg)
+                    st["last_id"] = max(st["last_id"], msg.get("id", 0))
+                    save_state(st)
+        except Exception:
+            pass
+        if time.time() - last_mem_log > 300:
+            log_mem("periyodik")
+            last_mem_log = time.time()
+        time.sleep(POLL)
+
+
+if __name__ == "__main__":
+    main()

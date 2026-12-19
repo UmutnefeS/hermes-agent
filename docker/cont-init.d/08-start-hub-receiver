@@ -1,0 +1,9 @@
+#!/command/with-contenv sh
+# shellcheck shell=sh
+# Hermes2 (Render): hafif hub alicisi. Asla acilisi bozmaz.
+set -u
+[ -x /opt/hermes/docker/start-hub-receiver.sh ] || exit 0
+run_as_hermes() { if [ "$(id -u)" = 0 ]; then s6-setuidgid hermes "$@"; else "$@"; fi; }
+OUT=$(run_as_hermes sh /opt/hermes/docker/start-hub-receiver.sh 2>&1) || true
+printf '%s\n' "$OUT" | sed 's/^/[hub-recv] /'
+exit 0
