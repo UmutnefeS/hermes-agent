@@ -13,7 +13,10 @@ EXIT_ARGS=""
 if [ -n "${TS_EXIT_NODE:-}" ]; then
   for i in 1 2 3 4 5 6; do
     EGR=$(curl -sS --max-time 15 --socks5 127.0.0.1:1055 https://api.ipify.org 2>&1)
-    case "$EGR" in *cannot*|*error*|*"") sleep 5 ;; *) echo "[tailscale] egress-ip: $EGR"; break ;; esac
+    case "$EGR" in
+      *cannot*|*error*|"") sleep 5 ;;
+      *) echo "[tailscale] egress-ip: $EGR"; break ;;
+    esac
     sleep 5
   done
 fi
