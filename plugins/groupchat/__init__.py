@@ -181,9 +181,32 @@ def _on_pre_gateway_dispatch(event=None, gateway=None, session_store=None, **kwa
             "Kullanıcı ortak gruba şunu yazdı: " + rest + "\n"
             "Sonuç: " + result + "\n"
             "Bu sonucu tek satırda, aynen aktar; başka bir şey ekleme.")}
-    # Okuma modelden gecmesin: "/g" hizli komutuna cevir (quick_commands.g -> gc read 10,
-    # cikti aynen gonderilir).
+    # Okuma modelden gecmesin: listeyi Telegram'a dogrudan bas, mesaji dusur.
+    text_out = _read(10)
+    if _tg_say(event, text_out):
+        return {"action": "skip", "reason": "!g oku dogrudan gonderildi"}
+    # Telegram degilse eski yol: "/g" hizli komutu (quick_commands.g -> gc read 10).
     return {"action": "rewrite", "text": "/g"}
+
+
+def _tg_say(event, text: str) -> bool:
+    """Telegram sohbetine dogrudan mesaj bas (model turu yok). Basarida True."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN") or ""
+    src = getattr(event, "source", None)
+    chat_id = getattr(src, "chat_id", None)
+    platform = str(getattr(src, "platform", "") or "")
+    if not token or not chat_id or "telegram" not in platform.lower():
+        return False
+    try:
+        with httpx.Client(timeout=20) as client:
+            r = client.post("https://api.telegram.org/bot" + token + "/sendMessage",
+                            json={"chat_id": chat_id, "text": (text or "")[:4000]})
+        ok = r.status_code < 300 and bool((r.json() or {}).get("ok"))
+        logger.info("groupchat !g oku sendMessage ok=%s", ok)
+        return ok
+    except Exception as e:
+        logger.warning("groupchat sendMessage failed %s", type(e).__name__)
+        return False
 
 
 def _cmd_g(raw_args: str = "", **kwargs) -> str:
