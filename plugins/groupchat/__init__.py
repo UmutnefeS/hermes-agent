@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_URL = "https://localhost-0.tailb24614.ts.net/gc"
 MACHINE = "render"
 SENDER = "hermes2"
-TIMEOUT = 25
+TIMEOUT = 40
 TR = timezone(timedelta(hours=3))
 
 
@@ -43,20 +43,32 @@ def _headers() -> dict:
     return {"Authorization": "Bearer " + _key(), "Content-Type": "application/json"}
 
 
+def _request(method: str, path: str, **kw):
+    """Tek tekrar: funnel ucu (telefon uzerinden) ara sira TLS el sikismasinda zaman
+    asimina dusuyor; ilk deneme basarisizsa bir kez daha denenir."""
+    last = None
+    for attempt in (1, 2):
+        try:
+            with httpx.Client(timeout=TIMEOUT) as client:
+                return client.request(method, _base() + path, headers=_headers(), **kw)
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout) as e:
+            last = e
+            logger.warning("groupchat %s deneme %d basarisiz %s", path, attempt, type(e).__name__)
+    raise last
+
+
 def _post(text: str) -> str:
     if not _key():
         return "grup sohbeti yapılandırılmadı (GC_KEY yok)"
     try:
-        with httpx.Client(timeout=TIMEOUT) as client:
-            r = client.post(_base() + "/g", headers=_headers(),
-                            json={"sender": SENDER, "machine": MACHINE, "text": text})
+        r = _request("POST", "/g", json={"sender": SENDER, "machine": MACHINE, "text": text})
         if r.status_code >= 300:
             logger.warning("groupchat send status=%s", r.status_code)
             return "grup sohbetine yazılamadı (HTTP %s)" % r.status_code
         return "gruba yazıldı: " + text[:200]
     except Exception as e:
         logger.warning("groupchat send failed %s", type(e).__name__)
-        return "grup sohbetine ulaşılamadı (%s)" % type(e).__name__
+        return "grup sohbetine ulaşılamıyor (bağlantı zaman aşımı); tekrar dene"
 
 
 def _fmt(ts: str) -> str:
@@ -79,8 +91,7 @@ def _read(limit: int = 10) -> str:
         return "grup sohbeti yapılandırılmadı (GC_KEY yok)"
     limit = max(1, min(int(limit or 10), 50))
     try:
-        with httpx.Client(timeout=TIMEOUT) as client:
-            r = client.get(_base() + "/g", headers=_headers(), params={"limit": limit})
+        r = _request("GET", "/g", params={"limit": limit})
         if r.status_code >= 300:
             return "grup sohbeti okunamadı (HTTP %s)" % r.status_code
         data = r.json()
@@ -97,7 +108,7 @@ def _read(limit: int = 10) -> str:
         return "\n".join(lines)
     except Exception as e:
         logger.warning("groupchat read failed %s", type(e).__name__)
-        return "grup sohbetine ulaşılamadı (%s)" % type(e).__name__
+        return "grup sohbetine ulaşılamıyor (bağlantı zaman aşımı); tekrar dene"
 
 
 # ---- araçlar -------------------------------------------------------------
