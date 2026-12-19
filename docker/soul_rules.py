@@ -22,6 +22,9 @@ BLOCK = START + """
 - Bu etiketleme disinda hicbir yetkin genislenmez: yeni arac, yeni kanal, yeni onay yok.
 - Bir adimin ciktisini gruba yazmadan devretme. Ciktisi gruba yazilmayan adim bitmis sayilmaz.
 - Kendi ciktini de gruba yaz; devrettigin botun ciktisini sen yazmissin gibi gosterme.
+- Zincirde ciktini SADECE Telegram'a degil, ortak hub'a da yaz (group_chat_send araci ya da
+  "gc send"). Koordinator hub'i okur; hub'a yazilmayan adim onun icin sessizdir.
+- Telegram cevabinda siradaki botu @ ile etiketle (ornek: @Hermes1_instinct1_bot).
 """ + END + "\n"
 
 
@@ -34,7 +37,13 @@ def main() -> int:
         print("SOUL okunamadi: %s" % type(exc).__name__)
         return 0
     if START in text and END in text:
-        print("OK degisiklik yok")
+        old = START + text.split(START, 1)[1].split(END, 1)[0] + END
+        if old.strip() == BLOCK.strip():
+            print("OK degisiklik yok")
+        else:
+            text = text.replace(old, BLOCK.rstrip("\n"), 1)
+            soul.write_text(text, encoding="utf-8")
+            print("CHANGED SOUL.md blogu guncellendi")
     else:
         if text and not text.endswith("\n"):
             text += "\n"
