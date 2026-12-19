@@ -100,6 +100,17 @@ def gateway_rss_mb() -> int:
     return best
 
 
+def container_mb() -> int:
+    """Konteynerin cgroup bellek kullanimi (MB) — asil 512 MB siniri bu."""
+    for path in ("/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory/memory.usage_in_bytes"):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                return int(fh.read().strip()) // (1024 * 1024)
+        except (OSError, ValueError):
+            continue
+    return 0
+
+
 def gateway_pids() -> int:
     n = 0
     try:
@@ -129,8 +140,8 @@ def self_rss_mb() -> int:
 
 
 def log_mem(tag: str) -> None:
-    print("[hub-recv] %s rss=%dMB gateway=%dMB (eslesen surec=%d)"
-          % (tag, self_rss_mb(), gateway_rss_mb(), gateway_pids()), flush=True)
+    print("[hub-recv] %s rss=%dMB konteyner=%dMB gateway=%dMB (eslesen surec=%d)"
+          % (tag, self_rss_mb(), container_mb(), gateway_rss_mb(), gateway_pids()), flush=True)
 
 
 def load_state() -> dict:
@@ -184,9 +195,9 @@ def handle(msg: dict) -> None:
     m = DEV.match(msg.get("text") or "")
     if not m or m.group(1).lower() != MACHINE:
         return
-    rss = gateway_rss_mb()
-    if rss and rss > MEM_LIMIT_MB:
-        say("atlandi %s: bellek %d MB > %d MB" % (msg.get("id"), rss, MEM_LIMIT_MB))
+    used = container_mb() or gateway_rss_mb()
+    if used and used > MEM_LIMIT_MB:
+        say("atlandi %s: bellek %d MB > %d MB" % (msg.get("id"), used, MEM_LIMIT_MB))
         return
     log_mem("is-alindi")
     say("aldim %s" % msg.get("id"))
@@ -203,8 +214,8 @@ def main() -> None:
     print("[hub-recv] basladi last_id=%s poll=%ss mem_limit=%sMB" % (st["last_id"], POLL, MEM_LIMIT_MB), flush=True)
     log_mem("baslangic")
     try:
-        say("[render-alici] hazir last_id=%s rss=%dMB gateway=%dMB (eslesen=%d)"
-            % (st["last_id"], self_rss_mb(), gateway_rss_mb(), gateway_pids()))
+        say("[render-alici] hazir last_id=%s rss=%dMB konteyner=%dMB"
+            % (st["last_id"], self_rss_mb(), container_mb()))
     except Exception:
         pass
     last_mem_log = time.time()
