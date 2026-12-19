@@ -86,7 +86,7 @@ def gateway_rss_mb() -> int:
             try:
                 with open("/proc/%s/cmdline" % pid, "rb") as fh:
                     cmd = fh.read().decode("utf-8", "replace")
-                if "hermes_cli.main" not in cmd or "gateway" not in cmd:
+                if "hermes_cli.main" not in cmd:
                     continue
                 with open("/proc/%s/status" % pid, encoding="utf-8") as fh:
                     for line in fh:
@@ -98,6 +98,23 @@ def gateway_rss_mb() -> int:
     except OSError:
         return 0
     return best
+
+
+def gateway_pids() -> int:
+    n = 0
+    try:
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            try:
+                with open("/proc/%s/cmdline" % pid, "rb") as fh:
+                    if b"hermes_cli.main" in fh.read():
+                        n += 1
+            except OSError:
+                continue
+    except OSError:
+        return 0
+    return n
 
 
 def self_rss_mb() -> int:
@@ -112,7 +129,8 @@ def self_rss_mb() -> int:
 
 
 def log_mem(tag: str) -> None:
-    print("[hub-recv] %s rss=%dMB gateway=%dMB" % (tag, self_rss_mb(), gateway_rss_mb()), flush=True)
+    print("[hub-recv] %s rss=%dMB gateway=%dMB (eslesen surec=%d)"
+          % (tag, self_rss_mb(), gateway_rss_mb(), gateway_pids()), flush=True)
 
 
 def load_state() -> dict:
@@ -185,7 +203,8 @@ def main() -> None:
     print("[hub-recv] basladi last_id=%s poll=%ss mem_limit=%sMB" % (st["last_id"], POLL, MEM_LIMIT_MB), flush=True)
     log_mem("baslangic")
     try:
-        say("[render-alici] hazir last_id=%s rss=%dMB gateway=%dMB" % (st["last_id"], self_rss_mb(), gateway_rss_mb()))
+        say("[render-alici] hazir last_id=%s rss=%dMB gateway=%dMB (eslesen=%d)"
+            % (st["last_id"], self_rss_mb(), gateway_rss_mb(), gateway_pids()))
     except Exception:
         pass
     last_mem_log = time.time()
