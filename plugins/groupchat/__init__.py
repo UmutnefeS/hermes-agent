@@ -183,6 +183,15 @@ def _on_pre_gateway_dispatch(event=None, gateway=None, session_store=None, **kwa
         "aynen, aralarına satır sonu koyarak yaz; başka hiçbir şey ekleme: " + flat)}
 
 
+def _cmd_g(raw_args: str = "", **kwargs) -> str:
+    """``/g`` (Telegram'da ``!g``) komutu: args varsa gruba yazar, yoksa son 20 mesajı okur.
+    Model çağrısı yok; cevap deterministik."""
+    text = (raw_args or "").strip()
+    if text:
+        return _post(text)
+    return _read(20)
+
+
 def register(ctx) -> None:
     ctx.register_tool(name="group_chat_send", toolset="groupchat", schema=SEND_SCHEMA,
                       handler=handle_send, requires_env=["GC_KEY"], emoji="💬",
@@ -190,4 +199,6 @@ def register(ctx) -> None:
     ctx.register_tool(name="group_chat_read", toolset="groupchat", schema=READ_SCHEMA,
                       handler=handle_read, requires_env=["GC_KEY"], emoji="📥",
                       description="Ortak grup sohbetinin son mesajlarını oku.")
+    ctx.register_command("g", handler=_cmd_g, args_hint="<metin>",
+                         description="Ortak grup sohbeti: !g <metin> yazar, !g tek başına son 20 mesajı okur.")
     ctx.register_hook("pre_gateway_dispatch", _on_pre_gateway_dispatch)
