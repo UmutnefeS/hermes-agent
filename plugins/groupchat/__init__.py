@@ -176,9 +176,11 @@ def _on_pre_gateway_dispatch(event=None, gateway=None, session_store=None, **kwa
             "Sonuç: " + result + "\n"
             "Bu sonucu tek satırda, aynen aktar; başka bir şey ekleme.")}
     result = _read(20)
+    # Tek satır: çok satırlı metin bazı yollarda bozuluyor, düz metin güvenli.
+    flat = " | ".join(line for line in result.splitlines() if line.strip())
     return {"action": "rewrite", "text": (
-        "Ortak grup sohbetinin son 20 mesajı aşağıda. Bunları aynen, [saat] makine/kim: "
-        "metin biçiminde göster; yorum veya giriş cümlesi ekleme.\n" + result)}
+        "Kullanıcı ortak grup sohbetinin son mesajlarını istedi. Aşağıdaki satırları "
+        "aynen, aralarına satır sonu koyarak yaz; başka hiçbir şey ekleme: " + flat)}
 
 
 def register(ctx) -> None:
