@@ -10,3 +10,4 @@ EXIT_ARGS=""
 [ -n "${TS_EXIT_NODE:-}" ] && EXIT_ARGS="--exit-node=${TS_EXIT_NODE} --exit-node-allow-lan-access=false"
 /usr/local/bin/tailscale --socket="$SOCK" up --authkey="$TS_AUTHKEY" --hostname="${TS_HOSTNAME:-hermes2-render}" --accept-dns=false $EXIT_ARGS || echo "tailscale up basarisiz"
 /usr/local/bin/tailscale --socket="$SOCK" status 2>&1 | head -6
+if [ -n "${TS_EXIT_NODE:-}" ]; then echo "[tailscale] egress-ip: $(curl -sS --max-time 20 --socks5 127.0.0.1:1055 https://api.ipify.org 2>&1)"; fi
