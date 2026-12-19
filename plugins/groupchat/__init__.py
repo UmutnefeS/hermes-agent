@@ -181,11 +181,9 @@ def _on_pre_gateway_dispatch(event=None, gateway=None, session_store=None, **kwa
             "Kullanıcı ortak gruba şunu yazdı: " + rest + "\n"
             "Sonuç: " + result + "\n"
             "Bu sonucu tek satırda, aynen aktar; başka bir şey ekleme.")}
-    result = _read(5)
-    lines = [line[:110] for line in result.splitlines() if line.strip()]
-    flat = "\n".join(lines)
-    return {"action": "rewrite", "text": (
-        "Şu mesajı olduğu gibi ilet (özetleme yok, yorum yok):\n---\n" + flat + "\n---")}
+    # Okuma modelden gecmesin: "/g" hizli komutuna cevir (quick_commands.g -> gc read 10,
+    # cikti aynen gonderilir).
+    return {"action": "rewrite", "text": "/g"}
 
 
 def _cmd_g(raw_args: str = "", **kwargs) -> str:

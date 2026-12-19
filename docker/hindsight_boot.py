@@ -59,6 +59,13 @@ def main() -> int:
     updates: dict = {}
     if current != _want():
         updates["mcp_servers.hindsight"] = _want()
+    # /g hizli komutu: kabukta calisir, ciktisi aynen gonderilir (model araya girmez).
+    quick = cfg.get("quick_commands")
+    quick = dict(quick) if isinstance(quick, dict) else {}
+    want_quick = {"type": "exec", "command": "/usr/local/bin/gc read 10"}
+    if quick.get("g") != want_quick:
+        updates["quick_commands.g"] = want_quick
+
     missing = [p for p in PLUGINS if p not in enabled_list]
     if missing:
         updates["plugins.enabled"] = enabled_list + missing
