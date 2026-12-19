@@ -486,6 +486,10 @@ COPY --chmod=0755 docker/cont-init.d/05-seed-hindsight-mcp /etc/cont-init.d/05-s
 # Ortak grup sohbeti (!g): gc komut satiri araci + plugin (plugins/groupchat).
 COPY --chmod=0755 docker/gc.py /opt/hermes/docker/gc.py
 COPY --chmod=0755 docker/gc.sh /usr/local/bin/gc
+# Ortak sohbet izleyicisi (devir isleri): her acilista cont-init 06 baslatir.
+COPY --chmod=0755 docker/groupchat_watcher.py /opt/hermes/docker/groupchat_watcher.py
+COPY --chmod=0755 docker/start-gc-watcher.sh /opt/hermes/docker/start-gc-watcher.sh
+COPY --chmod=0755 docker/cont-init.d/06-start-groupchat-watcher /etc/cont-init.d/06-start-groupchat-watcher
 
 # ---------- Runtime ----------
 ENV HERMES_WEB_DIST=/opt/hermes/hermes_cli/web_dist
