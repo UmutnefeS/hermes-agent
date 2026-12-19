@@ -164,9 +164,9 @@ def _on_pre_gateway_dispatch(event=None, gateway=None, session_store=None, **kwa
             "Kullanıcı ortak gruba şunu yazdı: " + rest + "\n"
             "Sonuç: " + result + "\n"
             "Bu sonucu tek satırda, aynen aktar; başka bir şey ekleme.")}
-    result = _read(10)
+    result = _read(20)
     return {"action": "rewrite", "text": (
-        "Ortak grup sohbetinin son mesajları aşağıda. Bunları aynen, [saat] makine/kim: "
+        "Ortak grup sohbetinin son 20 mesajı aşağıda. Bunları aynen, [saat] makine/kim: "
         "metin biçiminde göster; yorum veya giriş cümlesi ekleme.\n" + result)}
 
 
