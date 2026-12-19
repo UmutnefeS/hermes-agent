@@ -16,6 +16,5 @@ export GC_POLL=20
 export GC_ALLOW="altare2,telefon,railway,instabox-umutnefes,instabox-eross75,basic,kuraltesti"
 export GC_API_URL="http://127.0.0.1:10000"
 export GC_MEM_LIMIT_MB=400
-# Cikti Render log akisina gitsin (teshis icin); dosyaya da yazilir.
-nohup "$PY" -u /opt/hermes/docker/hub_receiver.py 2>&1 | tee -a "$HOME_DIR/hub-recv.log" &
+nohup "$PY" -u /opt/hermes/docker/hub_receiver.py >>"$HOME_DIR/hub-recv.log" 2>&1 &
 echo "[hub-recv] baslatildi pid=$!"

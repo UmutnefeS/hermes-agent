@@ -184,6 +184,10 @@ def main() -> None:
     st = load_state()
     print("[hub-recv] basladi last_id=%s poll=%ss mem_limit=%sMB" % (st["last_id"], POLL, MEM_LIMIT_MB), flush=True)
     log_mem("baslangic")
+    try:
+        say("[render-alici] hazir last_id=%s rss=%dMB gateway=%dMB" % (st["last_id"], self_rss_mb(), gateway_rss_mb()))
+    except Exception:
+        pass
     last_mem_log = time.time()
     while True:
         try:
