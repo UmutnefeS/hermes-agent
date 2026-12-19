@@ -181,12 +181,11 @@ def _on_pre_gateway_dispatch(event=None, gateway=None, session_store=None, **kwa
             "Kullanıcı ortak gruba şunu yazdı: " + rest + "\n"
             "Sonuç: " + result + "\n"
             "Bu sonucu tek satırda, aynen aktar; başka bir şey ekleme.")}
-    result = _read(8)
-    lines = [line[:120] for line in result.splitlines() if line.strip()]
+    result = _read(5)
+    lines = [line[:110] for line in result.splitlines() if line.strip()]
     flat = "\n".join(lines)
     return {"action": "rewrite", "text": (
-        "Aşağıdaki metni HİÇ değiştirmeden, özetlemeden, tek kelime eklemeden "
-        "kullanıcıya gönder:\n" + flat)}
+        "Şu mesajı olduğu gibi ilet (özetleme yok, yorum yok):\n---\n" + flat + "\n---")}
 
 
 def _cmd_g(raw_args: str = "", **kwargs) -> str:
