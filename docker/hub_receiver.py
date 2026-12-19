@@ -227,7 +227,6 @@ def main() -> None:
                 if msgs:
                     ids = [m.get("id") for m in msgs]
                     print("[hub-recv] poll after=%s -> %s" % (st["last_id"], ids), flush=True)
-                    say("[render-alici] poll %s" % ids)
                 for msg in msgs:
                     try:
                         handle(msg)
