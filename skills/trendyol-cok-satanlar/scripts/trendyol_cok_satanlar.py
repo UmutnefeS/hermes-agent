@@ -123,6 +123,14 @@ def main():
 
     if os.environ.get("E2B_API_KEY"):
         log("e2b anahtari: E2B_API_KEY ortam degiskeni")
+        try:
+            os.makedirs(os.path.dirname(KEY_FILE), exist_ok=True)
+            fd = os.open(KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(os.environ["E2B_API_KEY"].strip())
+            log("e2b anahtar dosyasi hazir: %s" % KEY_FILE)
+        except Exception as e:
+            log("UYARI: anahtar dosyasi yazilamadi: %s" % str(e)[:120])
     elif os.path.exists(KEY_FILE):
         os.environ["E2B_API_KEY"] = open(KEY_FILE, encoding="utf-8").read().strip()
         log("e2b anahtari: %s" % KEY_FILE)
@@ -169,7 +177,10 @@ def main():
         got = {}
         for remote, local in [("/tmp/ty.csv", OUT_CSV), ("/tmp/ty.png", OUT_PNG), ("/tmp/ty.log", OUT_LOG)]:
             try:
-                data = sbx.files.read(remote)
+                try:
+                    data = sbx.files.read(remote, format="bytes")
+                except TypeError:
+                    data = sbx.files.read(remote)
                 if isinstance(data, str):
                     data = data.encode("utf-8")
                 with open(local, "wb") as f:
