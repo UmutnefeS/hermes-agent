@@ -492,6 +492,8 @@ COPY --chmod=0755 docker/cont-init.d/05-seed-hindsight-mcp /etc/cont-init.d/05-s
 # Ortak grup sohbeti (!g): gc komut satiri araci + plugin (plugins/groupchat).
 COPY --chmod=0755 docker/gc.py /opt/hermes/docker/gc.py
 COPY --chmod=0755 docker/gc.sh /usr/local/bin/gc
+# Telefon cikis relay'i: fetch-via-phone (once relay, olmazsa dogrudan cikis).
+COPY --chmod=0755 docker/fetch-via-phone /usr/local/bin/fetch-via-phone
 # Hafif hub alicisi (devret: render): cont-init 08 baslatir, GC_RECV=0 ile kapanir.
 COPY --chmod=0755 docker/hub_receiver.py /opt/hermes/docker/hub_receiver.py
 COPY --chmod=0755 docker/start-hub-receiver.sh /opt/hermes/docker/start-hub-receiver.sh
