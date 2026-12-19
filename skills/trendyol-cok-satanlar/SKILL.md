@@ -40,7 +40,7 @@ Playwright kum havuzunda venv'e kurulur (`/tmp/pwv`), sistem python'una yazilmaz
 - Kart: `div.product-card-wrapper`, link `a.product-card-link`
 - Baslik: `.product-title` (`.product-brand-name` + `.product-name`)
 - Fiyat: `.current-price__current`, eski fiyat `.current-price__old`
-- Plus: `.ty-plus-price-value` / `.ty-plus-discounted-price` (bu kartlarda normal fiyat bos kalabilir, "Fiyat Notu" sutununa yazilir)
+- Plus: `.ty-plus-price-value` / `.ty-plus-discounted-price`. Plus kartlarinda `.current-price__current` bos gelir; bu durumda Fiyat sutununa Plus fiyati yazilir, Not sutununda "Plus: X" bilgisi kalir (60/60 satir dolu fiyat, 19 Ara 2026 dogrulandi)
 - Link: kartin en yakin `a[href]`
 
 Hepsi `CONFIG` blogundan veya `TRENDYOL_*` ortam degiskenlerinden degistirilebilir; URL icin `TRENDYOL_URL`.

@@ -325,10 +325,16 @@ def remote_main(limit):
             print("[remote] GOVDE: " + diag["bodyHead"][:400].replace("\n", " / "), flush=True)
 
         for it in items[:limit]:
-            note = ("Plus: " + it["plus"]) if it.get("plus") else ""
+            plus = (it.get("plus") or "").strip()
+            price = (it.get("price") or "").strip()
+            if not price and plus:
+                price = plus          # Plus kartlarinda normal fiyat yok, Plus fiyati yazilir
+            note = ("Plus: " + plus) if plus else ""
             rows.append([it["rank"], it.get("name") or it.get("title") or "",
-                         it.get("brand") or "", it.get("price") or "",
+                         it.get("brand") or "", price,
                          it.get("oldPrice") or "", note, it.get("href") or ""])
+        empty_price = sum(1 for r in rows if not str(r[3]).strip())
+        print("[remote] BOS_FIYAT=%d / %d" % (empty_price, len(rows)), flush=True)
         buf = io.StringIO()
         w = csv.writer(buf, lineterminator="\n")
         w.writerow(["Sira", "Urun", "Marka", "Fiyat", "Eski/Liste Fiyat", "Fiyat Notu", "Link"])
