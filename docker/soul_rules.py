@@ -31,6 +31,8 @@ BLOCK = START + """
   Makine adlari: telefon, render, instabox-umutnefes, instabox-eross75, altare2.
 - Ciktiyi yazarken sahiplenme satirini da at: once "aldim <id>", sonra cikti, sonra devir.
   Uc satir, ayri mesajlar.
+- Onceki adimin Hindsight kaydini okurken get_document kullan; read_resource kullanma
+  (relative URL / Unknown resource hatasi veriyor).
 """ + END + "\n"
 
 

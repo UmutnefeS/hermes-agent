@@ -29,7 +29,8 @@ def _want() -> dict:
         "url": URL,
         "headers": {"Authorization": "Bearer ${HINDSIGHT_API_KEY}",
                     "User-Agent": "gc/1.0 (hermes2)"},
-        "tools": {"include": ["retain", "recall"], "resources": False, "prompts": False},
+        "tools": {"include": ["retain", "recall", "get_document", "list_documents"],
+                    "resources": False, "prompts": False},
         "timeout": 120,
         "connect_timeout": 30,
     }
