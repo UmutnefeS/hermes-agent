@@ -486,6 +486,9 @@ COPY --chmod=0755 docker/cont-init.d/05-seed-hindsight-mcp /etc/cont-init.d/05-s
 # Ortak grup sohbeti (!g): gc komut satiri araci + plugin (plugins/groupchat).
 COPY --chmod=0755 docker/gc.py /opt/hermes/docker/gc.py
 COPY --chmod=0755 docker/gc.sh /usr/local/bin/gc
+# Grup zinciri kurallari: her acilista SOUL.md'e yazilir (cont-init 07).
+COPY --chmod=0755 docker/soul_rules.py /opt/hermes/docker/soul_rules.py
+COPY --chmod=0755 docker/cont-init.d/07-soul-rules /etc/cont-init.d/07-soul-rules
 # Ortak sohbet izleyicisi KALDIRILDI (512 MB planda bellek riski, 19 Ara 04:37).
 # Dosyalar imajda duruyor ama baslatilmiyor; geri acmak icin cont-init COPY satirini ekle.
 COPY --chmod=0755 docker/groupchat_watcher.py /opt/hermes/docker/groupchat_watcher.py

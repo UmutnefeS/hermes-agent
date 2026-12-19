@@ -1,0 +1,11 @@
+#!/command/with-contenv sh
+# shellcheck shell=sh
+# Hermes2 (Render): SOUL.md icine grup zinciri kurallarini yaz (idempotent) ve
+# dosyadan geri okuyup loga bas. Asla acilisi bozmaz.
+set -u
+PY=/opt/hermes/.venv/bin/python
+[ -x "$PY" ] || { echo "[soul] venv yok, atlandi"; exit 0; }
+run_as_hermes() { if [ "$(id -u)" = 0 ]; then s6-setuidgid hermes "$@"; else "$@"; fi; }
+OUT=$(run_as_hermes "$PY" /opt/hermes/docker/soul_rules.py 2>&1) || true
+printf '%s\n' "$OUT" | sed 's/^/[soul] /'
+exit 0
