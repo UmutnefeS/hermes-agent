@@ -25,6 +25,12 @@ BLOCK = START + """
 - Zincirde ciktini SADECE Telegram'a degil, ortak hub'a da yaz (group_chat_send araci ya da
   "gc send"). Koordinator hub'i okur; hub'a yazilmayan adim onun icin sessizdir.
 - Telegram cevabinda siradaki botu @ ile etiketle (ornek: @Hermes1_instinct1_bot).
+- Zincirde devir satiri tam olarak su bicimde yazilir: devret: <makine adi>, is: ZINCIR ADIM <n>
+  | @<hedef bot> | konu: <kisa>. Tek @ etiketi, kendi adin yazilmaz. Ornek: devret: telefon,
+  is: ZINCIR ADIM 3 | @Hermes1_instinct1_bot | konu: Gemini Helium dogrulama.
+  Makine adlari: telefon, render, instabox-umutnefes, instabox-eross75, altare2.
+- Ciktiyi yazarken sahiplenme satirini da at: once "aldim <id>", sonra cikti, sonra devir.
+  Uc satir, ayri mesajlar.
 """ + END + "\n"
 
 
