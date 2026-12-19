@@ -305,6 +305,11 @@ RUN python3 -m pm.build_env --source /opt/hermes --python /usr/local/bin/python3
     --extra all --extra messaging --extra otlp --extra anthropic --extra bedrock \
     --extra azure-identity --extra matrix --extra google-chat --extra fal --extra documents
 
+# Trendyol 'cok satanlar' skill'i: tarayici E2B kum havuzunda calisir, burada
+# yalniz e2b istemci paketi gerekir (yerel playwright/chromium yok).
+RUN uv pip install --python /opt/hermes/.venv/bin/python "e2b>=1.0" \
+ && /opt/hermes/.venv/bin/python -c "import e2b, importlib.metadata as m; print('e2b', m.version('e2b'))"
+
 # Icons render on the runtime environment: Pillow and resvg-py are core
 # dependencies. A stage of its own so the frontend stage keeps building its
 # Node dependencies in parallel with the Python ones.
