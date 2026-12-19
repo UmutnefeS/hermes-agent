@@ -506,6 +506,17 @@ COPY --chmod=0755 docker/cont-init.d/07-soul-rules /etc/cont-init.d/07-soul-rule
 COPY --chmod=0755 docker/groupchat_watcher.py /opt/hermes/docker/groupchat_watcher.py
 COPY --chmod=0755 docker/start-gc-watcher.sh /opt/hermes/docker/start-gc-watcher.sh
 
+# ---------- Tailscale (userspace) ----------
+ARG TS_VERSION=1.106.6
+RUN set -eux; \
+    curl -fsSL -o /tmp/ts.tgz "https://pkgs.tailscale.com/stable/tailscale_${TS_VERSION}_amd64.tgz"; \
+    tar -xzf /tmp/ts.tgz -C /tmp; \
+    install -m 0755 "/tmp/tailscale_${TS_VERSION}_amd64/tailscale" /usr/local/bin/tailscale; \
+    install -m 0755 "/tmp/tailscale_${TS_VERSION}_amd64/tailscaled" /usr/local/bin/tailscaled; \
+    rm -rf /tmp/ts.tgz "/tmp/tailscale_${TS_VERSION}_amd64"
+COPY --chmod=0755 docker/start-tailscale.sh /opt/hermes/docker/start-tailscale.sh
+COPY --chmod=0755 docker/cont-init.d/09-start-tailscale /etc/cont-init.d/09-start-tailscale
+
 # ---------- Runtime ----------
 ENV HERMES_WEB_DIST=/opt/hermes/hermes_cli/web_dist
 # Point the TUI launcher at the prebuilt bundle baked at build time (the
