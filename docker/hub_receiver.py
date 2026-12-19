@@ -189,7 +189,10 @@ def main() -> None:
         try:
             code, data = call("/g?after=%s&limit=20" % st["last_id"])
             if code == 200:
-                for msg in data.get("messages", []):
+                msgs = data.get("messages", [])
+                if msgs:
+                    print("[hub-recv] poll after=%s -> %d mesaj: %s" % (st["last_id"], len(msgs), [m.get("id") for m in msgs]), flush=True)
+                for msg in msgs:
                     handle(msg)
                     st["last_id"] = max(st["last_id"], msg.get("id", 0))
                     save_state(st)
