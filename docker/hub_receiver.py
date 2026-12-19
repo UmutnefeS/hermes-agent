@@ -225,13 +225,18 @@ def main() -> None:
             if code == 200:
                 msgs = data.get("messages", [])
                 if msgs:
-                    print("[hub-recv] poll after=%s -> %d mesaj: %s" % (st["last_id"], len(msgs), [m.get("id") for m in msgs]), flush=True)
+                    ids = [m.get("id") for m in msgs]
+                    print("[hub-recv] poll after=%s -> %s" % (st["last_id"], ids), flush=True)
+                    say("[render-alici] poll %s" % ids)
                 for msg in msgs:
-                    handle(msg)
+                    try:
+                        handle(msg)
+                    except Exception as exc:
+                        say("[render-alici] hata %s: %s" % (type(exc).__name__, str(exc)[:120]))
                     st["last_id"] = max(st["last_id"], msg.get("id", 0))
                     save_state(st)
-        except Exception:
-            pass
+        except Exception as exc:
+            print("[hub-recv] dongu hatasi %s: %s" % (type(exc).__name__, str(exc)[:120]), flush=True)
         if time.time() - last_mem_log > 300:
             log_mem("periyodik")
             last_mem_log = time.time()
