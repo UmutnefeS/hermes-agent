@@ -27,8 +27,16 @@ if git clone -q --depth 1 git@github.com:UmutnefeS/hermes-skills.git /tmp/hs 2>/
 else
   log "[skills] depo alinamadi: $(tail -2 /tmp/hs-clone.err 2>/dev/null | tr '\n' ' ')"
 fi
+# skills dizini acilista henuz olmayabilir (gateway sonradan kuruyor): once olustur.
+if [ "$(id -u)" = "0" ]; then
+  mkdir -p /opt/data/skills && chown hermes:hermes /opt/data/skills 2>/dev/null || true
+  RUNAS="s6-setuidgid hermes"
+else
+  mkdir -p /opt/data/skills 2>/dev/null || true
+  RUNAS=""
+fi
 if [ -f /tmp/hs/tools/install-remote.sh ]; then
-  HOST="$HOST_NAME" REPO_URL=git@github.com:UmutnefeS/hermes-skills.git sh /tmp/hs/tools/install-remote.sh 2>&1 | tee -a "$LOG"
+  HOST="$HOST_NAME" REPO_URL=git@github.com:UmutnefeS/hermes-skills.git $RUNAS sh /tmp/hs/tools/install-remote.sh 2>&1 | tee -a "$LOG"
   log "[skills] install-remote bitti"
 else
   log "[skills] install-remote.sh yok, kurulum atlandi"
