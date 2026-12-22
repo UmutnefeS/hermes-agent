@@ -13,6 +13,7 @@ if [ -n "$KEY_B64" ]; then
   mkdir -p /tmp/hk
   if printf '%s' "$KEY_B64" | base64 -d > /tmp/hk/k 2>/dev/null; then
     chmod 600 /tmp/hk/k
+    chown -R hermes:hermes /tmp/hk 2>/dev/null || true
     GIT_SSH_COMMAND="ssh -i /tmp/hk/k -o StrictHostKeyChecking=accept-new"
     export GIT_SSH_COMMAND
   else
