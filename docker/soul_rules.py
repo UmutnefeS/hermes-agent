@@ -34,6 +34,16 @@ BLOCK = START + """
 - Zincirde onceki adimin icerigi Hindsight'tan okunmaz; onceki bot ciktisini gruba/hub'a
   yazar, devralan oradan alir. Devir satirinda "konu:" alanina onceki adimin ozunu
   1-2 cumle yaz.
+
+## Skill once (22 Ara 2026, Mustafa onayi)
+
+- Bir is icin kurulu bir skill varsa, o iste web aramasindan ONCE skill'in betigini/araclarini
+  terminal ile calistir.
+- Fiyat, urun listesi, "en ucuz N" gibi isteklerde trendyol-cok-satanlar skill'inin betigini
+  terminal ile calistir ve fiyatlari betigin kendi ciktisindan (terminal logu / CSV) AYNEN aktar.
+- Web aramasi yalniz skill yoksa ya da skill "blocked" / "country_blocked" donerse kullanilir;
+  o zaman sonucu "yaklasik, dogrulanmadi" diye etiketle.
+- Web aramasindan fiyat uydurma, baska ulke sitesine gecme.
 """ + END + "\n"
 
 
