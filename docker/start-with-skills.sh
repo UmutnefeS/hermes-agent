@@ -30,7 +30,11 @@ fi
 # skills dizini acilista henuz olmayabilir (gateway sonradan kuruyor): once olustur.
 if [ "$(id -u)" = "0" ]; then
   mkdir -p /opt/data/skills && chown hermes:hermes /opt/data/skills 2>/dev/null || true
-  RUNAS="s6-setuidgid hermes"
+  RUNAS=""
+  for cand in /command/s6-setuidgid /usr/bin/s6-setuidgid /bin/s6-setuidgid; do
+    if [ -x "$cand" ]; then RUNAS="$cand hermes"; break; fi
+  done
+  [ -n "$RUNAS" ] || log "[skills] s6-setuidgid yok, root olarak calisiyor"
 else
   mkdir -p /opt/data/skills 2>/dev/null || true
   RUNAS=""
@@ -38,6 +42,7 @@ fi
 if [ -f /tmp/hs/tools/install-remote.sh ]; then
   HOST="$HOST_NAME" REPO_URL=git@github.com:UmutnefeS/hermes-skills.git $RUNAS sh /tmp/hs/tools/install-remote.sh 2>&1 | tee -a "$LOG"
   log "[skills] install-remote bitti"
+  chown -R hermes:hermes /opt/data/skills /opt/data/hermes-skills 2>/dev/null || true
 else
   log "[skills] install-remote.sh yok, kurulum atlandi"
 fi
